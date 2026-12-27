@@ -6,6 +6,7 @@ swift build
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 swiftc -O scripts/images.swift -o "$work/images"
+mkdir -p ../docs/images/hero ../docs/images/screenshots
 for language in en zh; do
     mkdir "$work/$language"
     flags=()
@@ -20,13 +21,13 @@ for locale in en zh ja ko es; do
     language=en
     if [[ $locale == zh ]]; then language=zh; fi
     for theme in light dark; do
-        name="hero-$locale-$theme.gif"
+        name="$locale-$theme.gif"
         echo "Rendering $name"
         "$work/images" "$work/$language" "$language" ../docs/images "$locale" "$theme" gif |
             ffmpeg -v error -f rawvideo -pix_fmt rgba -s 1148x616 -r 15 -i - \
                 -filter_complex 'split[frames][colors];[colors]palettegen[pal];[frames][pal]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle' \
                 -loop 0 -final_delay 7 "$work/$name"
-        mv "$work/$name" "../docs/images/$name"
+        mv "$work/$name" "../docs/images/hero/$name"
     done
 done
 

@@ -36,7 +36,13 @@ xcuserdata/
 !/docs/images/
 /docs/images/*
 !/docs/images/*.png
-!/docs/images/hero-*.gif
+!/docs/images/hero/
+/docs/images/hero/*
+!/docs/images/hero/*.png
+!/docs/images/hero/*.gif
+!/docs/images/screenshots/
+/docs/images/screenshots/*
+!/docs/images/screenshots/*.png
 
 # Secrets and signing
 .env

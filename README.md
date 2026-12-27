@@ -14,10 +14,10 @@
 **English** | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md)
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/hero-en-dark.png">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/hero-en-light.png">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-en-dark.gif">
-  <img src="docs/images/hero-en-light.gif" width="820" alt="QuotaKite compares reset times for two Claude accounts, then shows a daily token breakdown on hover.">
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/hero/en-dark.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/hero/en-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero/en-dark.gif">
+  <img src="docs/images/hero/en-light.gif" width="820" alt="QuotaKite compares reset times for two Claude accounts, then shows a daily token breakdown on hover.">
 </picture>
 
 </div>
@@ -31,12 +31,12 @@
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/accounts-en-dark.png">
-  <img src="docs/images/accounts-en-light.png" width="400" alt="Local reset times and countdowns for two Claude accounts and one Codex account on macOS.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/accounts-en-dark.png">
+  <img src="docs/images/screenshots/accounts-en-light.png" width="400" alt="Local reset times and countdowns for two Claude accounts and one Codex account on macOS.">
 </picture>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/windows-en-dark.png">
-  <img src="docs/images/windows-en-light.png" width="400" alt="A selected day on the 14-day Windows chart, with total, new and cached tokens by tool.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/windows-en-dark.png">
+  <img src="docs/images/screenshots/windows-en-light.png" width="400" alt="A selected day on the 14-day Windows chart, with total, new and cached tokens by tool.">
 </picture>
 <br>
 <sub>Reset times by account · Daily tokens by tool</sub>
@@ -60,8 +60,12 @@ Open QuotaKite from the menu bar or system tray. If a tool is missing, choose **
 <details>
 <summary>Build from source</summary>
 
-- **macOS** (Xcode 16 or later) `make -C macos build`
-- **Windows** (.NET 10 SDK or later) `dotnet build windows/src/QuotaKite`
+| Platform | Build | Test |
+|---|---|---|
+| [macOS](macos/Sources/QuotaKite/) (Xcode 16 or later) | `make -C macos build` | `swift test --package-path macos` |
+| [Windows](windows/src/) (.NET 10 SDK or later) | `dotnet build windows/src/QuotaKite` | `dotnet test windows/tests/QuotaKite.Tests` |
+
+Both apps bundle the same [provider icons](shared/ProviderIcons/) and [Claude Code plugin](shared/claude-plugin/).
 
 </details>
 

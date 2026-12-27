@@ -14,10 +14,10 @@
 [English](README.md) | **简体中文** | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md)
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/hero-zh-dark.png">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/hero-zh-light.png">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-zh-dark.gif">
-  <img src="docs/images/hero-zh-light.gif" width="820" alt="展开 Claude 对比两个账户的额度和重置时间，再悬停在柱状图上查看单日 Token 明细。">
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/hero/zh-dark.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/hero/zh-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero/zh-dark.gif">
+  <img src="docs/images/hero/zh-light.gif" width="820" alt="展开 Claude 对比两个账户的额度和重置时间，再悬停在柱状图上查看单日 Token 明细。">
 </picture>
 
 </div>
@@ -31,12 +31,12 @@
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/accounts-zh-dark.png">
-  <img src="docs/images/accounts-zh-light.png" width="400" alt="macOS 上两个 Claude 账户和一个 Codex 账户的额度、重置时刻和剩余时间。">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/accounts-zh-dark.png">
+  <img src="docs/images/screenshots/accounts-zh-light.png" width="400" alt="macOS 上两个 Claude 账户和一个 Codex 账户的额度、重置时刻和剩余时间。">
 </picture>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/windows-zh-dark.png">
-  <img src="docs/images/windows-zh-light.png" width="400" alt="Windows 上的近 14 天柱状图，选中一天后显示各工具的 Token 总量、新增量和缓存量。">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/windows-zh-dark.png">
+  <img src="docs/images/screenshots/windows-zh-light.png" width="400" alt="Windows 上的近 14 天柱状图，选中一天后显示各工具的 Token 总量、新增量和缓存量。">
 </picture>
 <br>
 <sub>各账户的重置时间 · 各工具的单日 Token 明细</sub>
@@ -60,8 +60,12 @@
 <details>
 <summary>从源码构建</summary>
 
-- **macOS** (Xcode 16 或更高版本) `make -C macos build`
-- **Windows** (.NET 10 SDK 或更高版本) `dotnet build windows/src/QuotaKite`
+| 平台 | 构建 | 测试 |
+|---|---|---|
+| [macOS](macos/Sources/QuotaKite/) (Xcode 16 或更高版本) | `make -C macos build` | `swift test --package-path macos` |
+| [Windows](windows/src/) (.NET 10 SDK 或更高版本) | `dotnet build windows/src/QuotaKite` | `dotnet test windows/tests/QuotaKite.Tests` |
+
+两个平台共用一套[服务图标](shared/ProviderIcons/)和 [Claude Code 插件](shared/claude-plugin/)。
 
 </details>
 

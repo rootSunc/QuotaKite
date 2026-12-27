@@ -14,10 +14,10 @@
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | **한국어** | [Español](README.es.md)
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/hero-ko-dark.png">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/hero-ko-light.png">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-ko-dark.gif">
-  <img src="docs/images/hero-ko-light.gif" width="820" alt="Claude 계정 두 개의 초기화 시각을 비교한 뒤 막대에 마우스를 올려 하루 동안의 토큰 사용 내역을 확인합니다.">
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/hero/ko-dark.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/hero/ko-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero/ko-dark.gif">
+  <img src="docs/images/hero/ko-light.gif" width="820" alt="Claude 계정 두 개의 초기화 시각을 비교한 뒤 막대에 마우스를 올려 하루 동안의 토큰 사용 내역을 확인합니다.">
 </picture>
 
 </div>
@@ -31,12 +31,12 @@
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/accounts-en-dark.png">
-  <img src="docs/images/accounts-en-light.png" width="400" alt="macOS에서 Claude와 Codex의 계정별 사용 한도와 초기화 시각, 남은 시간을 비교하는 화면.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/accounts-en-dark.png">
+  <img src="docs/images/screenshots/accounts-en-light.png" width="400" alt="macOS에서 Claude와 Codex의 계정별 사용 한도와 초기화 시각, 남은 시간을 비교하는 화면.">
 </picture>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/windows-en-dark.png">
-  <img src="docs/images/windows-en-light.png" width="400" alt="Windows에서 14일 그래프의 막대를 선택하면 해당 날짜의 전체 토큰, 신규 토큰, 캐시 토큰 수가 도구별로 표시됩니다.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/windows-en-dark.png">
+  <img src="docs/images/screenshots/windows-en-light.png" width="400" alt="Windows에서 14일 그래프의 막대를 선택하면 해당 날짜의 전체 토큰, 신규 토큰, 캐시 토큰 수가 도구별로 표시됩니다.">
 </picture>
 <br>
 <sub>계정별 초기화 시각 · 도구별 일일 토큰 사용량</sub>
@@ -60,8 +60,12 @@
 <details>
 <summary>소스에서 빌드하기</summary>
 
-- **macOS** (Xcode 16 이상) `make -C macos build`
-- **Windows** (.NET 10 SDK 이상) `dotnet build windows/src/QuotaKite`
+| 플랫폼 | 빌드 | 테스트 |
+|---|---|---|
+| [macOS](macos/Sources/QuotaKite/) (Xcode 16 이상) | `make -C macos build` | `swift test --package-path macos` |
+| [Windows](windows/src/) (.NET 10 SDK 이상) | `dotnet build windows/src/QuotaKite` | `dotnet test windows/tests/QuotaKite.Tests` |
+
+두 앱 모두 동일한 [서비스 아이콘](shared/ProviderIcons/)과 [Claude Code 플러그인](shared/claude-plugin/)을 포함합니다.
 
 </details>
 

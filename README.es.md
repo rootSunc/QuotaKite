@@ -14,10 +14,10 @@
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | **Español**
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/hero-es-dark.png">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/hero-es-light.png">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-es-dark.gif">
-  <img src="docs/images/hero-es-light.gif" width="820" alt="QuotaKite compara las horas de reinicio de dos cuentas de Claude y muestra el desglose diario de tokens al pasar el cursor sobre una barra.">
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/hero/es-dark.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/hero/es-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero/es-dark.gif">
+  <img src="docs/images/hero/es-light.gif" width="820" alt="QuotaKite compara las horas de reinicio de dos cuentas de Claude y muestra el desglose diario de tokens al pasar el cursor sobre una barra.">
 </picture>
 
 </div>
@@ -31,12 +31,12 @@
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/accounts-en-dark.png">
-  <img src="docs/images/accounts-en-light.png" width="400" alt="Cuentas de Claude y Codex en macOS con la hora local de reinicio y el tiempo restante de cada cuota.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/accounts-en-dark.png">
+  <img src="docs/images/screenshots/accounts-en-light.png" width="400" alt="Cuentas de Claude y Codex en macOS con la hora local de reinicio y el tiempo restante de cada cuota.">
 </picture>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/windows-en-dark.png">
-  <img src="docs/images/windows-en-light.png" width="400" alt="Gráfico de 14 días en Windows con los tokens totales, nuevos y en caché del día seleccionado por herramienta.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/windows-en-dark.png">
+  <img src="docs/images/screenshots/windows-en-light.png" width="400" alt="Gráfico de 14 días en Windows con los tokens totales, nuevos y en caché del día seleccionado por herramienta.">
 </picture>
 <br>
 <sub>Reinicios por cuenta · Consumo diario de tokens por herramienta</sub>
@@ -60,8 +60,12 @@ Abre QuotaKite desde la barra de menús o la bandeja del sistema. Si falta algun
 <details>
 <summary>Compilar desde el código fuente</summary>
 
-- **macOS** (Xcode 16 o posterior) `make -C macos build`
-- **Windows** (SDK de .NET 10 o posterior) `dotnet build windows/src/QuotaKite`
+| Plataforma | Compilación | Pruebas |
+|---|---|---|
+| [macOS](macos/Sources/QuotaKite/) (Xcode 16 o posterior) | `make -C macos build` | `swift test --package-path macos` |
+| [Windows](windows/src/) (SDK de .NET 10 o posterior) | `dotnet build windows/src/QuotaKite` | `dotnet test windows/tests/QuotaKite.Tests` |
+
+Ambas aplicaciones incluyen los mismos [iconos de los servicios](shared/ProviderIcons/) y el mismo [complemento de Claude Code](shared/claude-plugin/).
 
 </details>
 

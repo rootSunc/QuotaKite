@@ -155,7 +155,10 @@ for theme in ["light", "dark"] {
             context.cgContext.restoreGState()
         }
         draw(context.cgContext)
-        let file = social ? name : "\(name)-\(locale)-\(theme)"
+        let file: String
+        if social { file = name }
+        else if name == "hero" { file = "hero/\(locale)-\(theme)" }
+        else { file = "screenshots/\(name)-\(locale)-\(theme)" }
         try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "\(output)/\(file).png"))
     }
 
