@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 version=$(cat ../VERSION)
-source_icons="$PWD/Sources/QuotaKite/ProviderIcons"
+source_icons="$PWD/../shared/ProviderIcons"
 app_icon="$PWD/Resources/AppIcon.icns"
 cd dist
 shasum -a 256 -c QuotaKite.dmg.sha256

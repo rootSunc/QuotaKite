@@ -4,7 +4,7 @@
     <OutputType>WinExe</OutputType>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <ApplicationIcon>QuotaKite.ico</ApplicationIcon>
+    <ApplicationIcon>../../Resources/QuotaKite.ico</ApplicationIcon>
     <AssemblyTitle>QuotaKite</AssemblyTitle>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <DebugType>none</DebugType>
@@ -16,7 +16,7 @@
     <ProjectReference Include="../QuotaKite.Core/QuotaKite.Core.csproj" />
     <Using Include="QuotaKite.Text" Static="true" />
     <Content Include="../../../shared/claude-plugin/**" Exclude="**/.DS_Store" LinkBase="claude-plugin" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="ProviderIcons\**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../../shared/ProviderIcons/*.png" LinkBase="ProviderIcons" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- Exclude WPF from the runtime pack so deps.json matches the published files. -->
   <Target Name="RemoveWpf" AfterTargets="ResolveRuntimePackAssets">

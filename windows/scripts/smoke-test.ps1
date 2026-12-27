@@ -18,8 +18,10 @@ Check (Test-Path $exe) 'app is installed for the current user'
 Check ((Get-Item $exe).VersionInfo.ProductVersion.StartsWith($version)) "app version is $version"
 Check (Test-Path "$folder\claude-plugin\.claude-plugin\plugin.json") 'Claude Code plugin is included'
 Check ((Get-Content "$folder\claude-plugin\.claude-plugin\plugin.json" -Raw | ConvertFrom-Json).name -eq 'quotakite') 'plugin name matches the app'
-foreach ($icon in Get-ChildItem "$PSScriptRoot\..\src\QuotaKite\ProviderIcons\*.png") {
-    Check (Test-Path "$folder\ProviderIcons\$($icon.Name)") "bundled icon for $($icon.BaseName)"
+$icons = Get-ChildItem "$PSScriptRoot\..\..\shared\ProviderIcons\*.png"
+Check ($icons.Count -gt 0) 'provider icons found in the source tree'
+foreach ($icon in $icons) {
+    Check ((Get-FileHash "$folder\ProviderIcons\$($icon.Name)").Hash -eq (Get-FileHash $icon.FullName).Hash) "bundled icon for $($icon.BaseName)"
 }
 
 $once = Start-Process $exe '--once' -Wait -PassThru -RedirectStandardOutput "$output\once.txt"

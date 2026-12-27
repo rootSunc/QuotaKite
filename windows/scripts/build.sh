@@ -10,6 +10,6 @@ echo dist/app
 [ "$1" = app ] && exit 0
 
 makensis=$(command -v makensis || echo "/c/Program Files (x86)/NSIS/makensis.exe")
-"$makensis" -V2 -NOCD -DVERSION="$version" -DSIZE="$(du -sk dist/app | cut -f1)" -DSOURCE=dist/app -DICON=src/QuotaKite/QuotaKite.ico -DOUTPUT=dist/QuotaKite-Setup.exe installer/QuotaKite.nsi
+"$makensis" -V2 -NOCD -DVERSION="$version" -DSIZE="$(du -sk dist/app | cut -f1)" -DSOURCE=dist/app -DICON=Resources/QuotaKite.ico -DOUTPUT=dist/QuotaKite-Setup.exe installer/QuotaKite.nsi
 cd dist
 if command -v sha256sum >/dev/null; then sha256sum QuotaKite-Setup.exe; else shasum -a 256 QuotaKite-Setup.exe; fi | sed 's| \*|  |' | tee QuotaKite-Setup.exe.sha256

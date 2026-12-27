@@ -19,7 +19,7 @@ demos: icon  ## Also render the animated README banners and MP4s (requires FFmpe
 	scripts/images.sh --demos
 
 icon:    ## Regenerate the macOS, Windows and README icons together
-	swift scripts/icon.swift Resources/AppIcon.icns ../windows/src/QuotaKite/QuotaKite.ico ../docs/images/icon.png
+	swift scripts/icon.swift Resources/AppIcon.icns ../windows/Resources/QuotaKite.ico ../docs/images/icon.png
 
 clean:   ## Remove build output
 	rm -rf .build dist

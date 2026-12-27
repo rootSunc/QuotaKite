@@ -26,7 +26,7 @@ cp Resources/Info.plist "$app/Contents/"
 for key in CFBundleShortVersionString CFBundleVersion; do plutil -replace $key -string "$(cat ../VERSION)" "$app/Contents/Info.plist"; done
 # The app owns its resources, independent of SwiftPM's build directory and bundle layout.
 cp Resources/AppIcon.icns "$resources/"
-cp Sources/QuotaKite/ProviderIcons/*.png "$resources/ProviderIcons/"
+cp ../shared/ProviderIcons/*.png "$resources/ProviderIcons/"
 cp -R ../shared/claude-plugin/.claude-plugin ../shared/claude-plugin/hooks "$resources/claude-plugin/"
 rm -rf "$resources/claude-plugin/.claude-plugin/types"
 if [ -n "$SIGN_IDENTITY" ]; then codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$app"; else codesign --force --sign - "$app"; fi
