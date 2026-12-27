@@ -12,13 +12,13 @@ public sealed class TokenCounter(Action<Action> post) : IDisposable
 
     private static string File => Path.Combine(Paths.Support, "tokens.json");
     private Task last = Task.CompletedTask;
-    private TokenStats saved = new();   // 只在后台任务里使用
+    private TokenStats saved = new();   // Access only in the background task.
     private DateTimeOffset asked;       // Last official query, including failed ones. Used only in the background task
     private CancellationTokenSource stop = new();
     private Timer? timer;
-    private bool again;                 // 读取期间又收到请求，读完再来一次
+    private bool again;                 // Run another scan if a request arrives during this one.
 
-    /// 按顺序在后台执行，优先级低于其他工作
+    /// Run tasks in order on a low-priority background thread.
     private void Run(Action action) => last = last.ContinueWith(_ =>
     {
         var thread = Thread.CurrentThread;
@@ -36,7 +36,7 @@ public sealed class TokenCounter(Action<Action> post) : IDisposable
         Refresh();
     }
 
-    /// 停止统计并删除已保存的数字
+    /// Stop counting and delete saved totals.
     public void Stop()
     {
         Dispose();
@@ -48,7 +48,7 @@ public sealed class TokenCounter(Action<Action> post) : IDisposable
         });
     }
 
-    /// 停止统计，保留已保存的数字
+    /// Stop counting and keep saved totals.
     public void Dispose()
     {
         IsEnabled = false;
@@ -69,7 +69,7 @@ public sealed class TokenCounter(Action<Action> post) : IDisposable
             var changed = false;
             try
             {
-                // 首次要读很多，中途也保存，退出后可以接着读
+                // Save progress during large initial scans so they can resume after a restart.
                 changed = saved.Scan(TokenLogs.All, DateTimeOffset.UtcNow, cancel, () =>
                 {
                     if (shown.Elapsed.TotalSeconds > 1) { Publish(saved); shown.Restart(); }
@@ -84,7 +84,7 @@ public sealed class TokenCounter(Action<Action> post) : IDisposable
                 asked = now;
                 if (saved.UpdateOfficial(now, CursorSource.Usage) && !cancel.IsCancellationRequested) Files.Save(File, saved);
             }
-            if (total.Elapsed.TotalSeconds > 2) GC.Collect(2, GCCollectionMode.Aggressive, true, true);   // 读了很多时把内存还给系统
+            if (total.Elapsed.TotalSeconds > 2) GC.Collect(2, GCCollectionMode.Aggressive, true, true);   // Return memory after large scans.
             var result = saved.Snapshot();
             post(() =>
             {
