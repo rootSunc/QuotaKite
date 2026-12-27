@@ -1,3 +1,4 @@
+import SQLite3
 import XCTest
 @testable import QuotaKite
 
@@ -213,5 +214,40 @@ final class RuleTests: XCTestCase {
         XCTAssertNotEqual(Tool.run("/bin/sleep", ["20"], timeout: 0.5)?.status, 0)
         XCTAssertLessThan(-start.timeIntervalSinceNow, 5, "超时的子进程要被结束")
         XCTAssertNil(Tool.run("/nonexistent", [], timeout: 1))
+    }
+
+    func testSavedKeys() throws {
+        let id = KeyStore.id("sk-test-12345", host: "api.z.ai"), account = Account(provider: .glm, id: id, label: "GLM", home: nil, isCurrent: true)
+        XCTAssertFalse(id.contains("sk-test"), "ID 不含密钥")
+        XCTAssertTrue(KeyStore.owns(account))
+        XCTAssertEqual(KeyStore.host(account), "api.z.ai")
+        XCTAssertFalse(KeyStore.isValid("short"))
+        XCTAssertFalse(KeyStore.isValid("has space in it"))
+        XCTAssertFalse(KeyStore.isValid("quote\"injected"))
+        var settings = Settings()
+        settings.keys = [.init(provider: .glm, id: id, label: "GLM")]
+        let copy = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(settings))
+        XCTAssertEqual(KeyStore.accounts(.glm, copy), [account])
+        XCTAssertTrue(KeyStore.accounts(.kimi, copy).isEmpty)
+    }
+
+    func testSQLite() {
+        let path = NSTemporaryDirectory() + UUID().uuidString + ".db"
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        var database: OpaquePointer?
+        sqlite3_open(path, &database)
+        sqlite3_exec(database, "CREATE TABLE t(v BLOB); INSERT INTO t VALUES ('{\"a\":1}');", nil, nil, nil)
+        sqlite3_close(database)
+        XCTAssertEqual(SQLite.values(path, "SELECT v FROM t"), [Data(#"{"a":1}"#.utf8)])
+        XCTAssertEqual(SQLite.values(path, "SELECT v FROM t WHERE 0"), [])
+        XCTAssertNil(SQLite.values(path, "SELECT v FROM missing"))
+        XCTAssertNil(SQLite.values(path + "x", "SELECT 1"))
+    }
+
+    func testDailyWindow() {
+        XCTAssertEqual(windowKind(seconds: 86400), .daily)
+        XCTAssertTrue(Window(kind: .daily, used: 10, resetsAt: now.addingTimeInterval(3 * 3600)).isEnding(now))
+        XCTAssertFalse(Window(kind: .daily, used: 10, resetsAt: now.addingTimeInterval(5 * 3600)).isEnding(now))
+        XCTAssertTrue(Provider.allCases.allSatisfy { sources[$0] != nil })
     }
 }

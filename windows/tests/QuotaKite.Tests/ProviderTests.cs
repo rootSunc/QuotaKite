@@ -1,12 +1,9 @@
 using System.Text;
 using static QuotaKite.Json;
 
-// 语言和路径是全局设置，测试不并行
-[assembly: CollectionBehavior(DisableTestParallelization = true)]
-
 namespace QuotaKite.Tests;
 
-/// 前五家的样本取自真实响应的结构，账户信息均已替换；其余按公开资料编写，没有用真实账户核对过
+/// Samples for Claude, Codex, Cursor, Antigravity and Copilot use real response formats with fictitious accounts. The rest use published formats.
 public class ProviderTests
 {
     private static readonly DateTimeOffset Now = DateTimeOffset.FromUnixTimeSeconds(1_798_000_000);
@@ -21,13 +18,13 @@ public class ProviderTests
         Used(live, 12.5, 69);
         Kinds(live, Kind.FiveHour, Kind.Weekly);
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1_798_152_600), live!.Windows[0].ResetsAt);
-        Assert.Null(ClaudeSource.ParseLive("{\"windo"u8.ToArray(), Now));   // 写了一半的文件不能当作数据
+        Assert.Null(ClaudeSource.ParseLive("{\"windo"u8.ToArray(), Now));   // Ignore incomplete files.
 
         var config = Parse("""{"oauthAccount":{"organizationType":"claude_team"},"cachedUsageUtilization":{"fetchedAtMs":1798000000000,"accountUuid":"user-1","utilization":{"five_hour":{"utilization":10,"resets_at":"2026-12-24T17:30:00.123456+00:00"},"seven_day":{"utilization":59,"resets_at":null},"seven_day_opus":null}}}""");
         var cached = ClaudeSource.ParseCache(config, "user-1_org-1");
         Used(cached, 10, 59);
         Assert.Equal(("Team", Now), (cached!.Plan, cached.At));
-        Assert.Null(ClaudeSource.ParseCache(config, "user-2_org-1"));   // 换账户后不能沿用旧账户的缓存
+        Assert.Null(ClaudeSource.ParseCache(config, "user-2_org-1"));   // Ignore cached usage after switching accounts.
     }
 
     [Fact]
@@ -36,7 +33,7 @@ public class ProviderTests
         var reading = WorkBuddySource.ParseUsage(Parse("""{"code":0,"data":{"SubscriptionPackageName":"体验版","Packages":[{"CycleTotalCapacity":"500","CycleRemainCapacity":"450","CycleUsedCapacity":"50"},{"CycleTotalCapacity":"500","CycleRemainCapacity":"300"}]}}"""), Now);
         Used(reading, 25);
         Assert.Equal("体验版", reading!.Plan);
-        Assert.Null(WorkBuddySource.ParseUsage(Parse("""{"code":0,"data":{"Packages":[]}}"""), Now));   // 没有资源包时用量未知
+        Assert.Null(WorkBuddySource.ParseUsage(Parse("""{"code":0,"data":{"Packages":[]}}"""), Now));   // Without a resource package, usage is unknown.
         Assert.Null(WorkBuddySource.User(Parse("""{"account":{"uid":""}}""")));
     }
 
@@ -96,7 +93,7 @@ public class ProviderTests
     {
         var billing = GrokSource.ParseBilling(Parse("""{"config":{"creditUsagePercent":42.5,"currentPeriod":{"start":"2026-12-20T00:00:00Z","end":"2026-12-27T00:00:00Z"}}}"""), Now);
         Assert.Equal([new Window(Kind.Weekly, 42.5, At("2026-12-27T00:00:00Z"))], billing!.Windows);
-        Assert.Null(GrokSource.ParseBilling(Parse("""{"config":{"currentPeriod":{"start":"2026-12-20T00:00:00Z","end":"2026-12-27T00:00:00Z"}}}"""), Now));   // 没有百分比时用量未知，不能显示 0%
+        Assert.Null(GrokSource.ParseBilling(Parse("""{"config":{"currentPeriod":{"start":"2026-12-20T00:00:00Z","end":"2026-12-27T00:00:00Z"}}}"""), Now));   // A missing percentage means usage is unknown.
         Used(GrokSource.ParseCommand(Parse("""{"status":"ok","plan":"Super","period":"weekly","usedPercent":68.31,"partialFailure":null}"""), Now), 68.31);
         Assert.Null(GrokSource.ParseCommand(Parse("""{"status":"ok","usedPercent":1,"partialFailure":"stale"}"""), Now));
         Assert.Null(GrokSource.ParseCommand(Parse("""{"status":"modelEndpoint"}"""), Now));
@@ -132,7 +129,7 @@ public class ProviderTests
         Assert.Equal("api.z.ai", Login("https://api.z.ai/api/anthropic")?.Host);
         Assert.Null(Login("https://api.z.ai.example.com/api"));
         Assert.Null(Login("http://api.z.ai/api/anthropic"));
-        Assert.Null(GLMSource.FromClaude(Parse("""{"env":{"ANTHROPIC_AUTH_TOKEN":"k"}}""")));   // 没改地址的是 Anthropic 的密钥
+        Assert.Null(GLMSource.FromClaude(Parse("""{"env":{"ANTHROPIC_AUTH_TOKEN":"k"}}""")));   // The default endpoint indicates an Anthropic key.
     }
 
     [Fact]
@@ -152,7 +149,7 @@ public class ProviderTests
     {
         static Reading? Read(string extra) => KiroSource.ParseUsage(Parse($$"""{"nextDateReset":1.7988E9,"subscriptionInfo":{"subscriptionTitle":"KIRO POWER"},"usageBreakdownList":[{"resourceType":"CREDIT","usageLimitWithPrecision":1000.0,{{extra}}}]}"""), Now);
         Used(Read("\"currentUsageWithPrecision\":250.0"), 25);
-        Used(Read("\"currentUsageWithPrecision\":1300.5,\"currentOveragesWithPrecision\":300.5"), 100);   // 超额部分不算在套餐里
+        Used(Read("\"currentUsageWithPrecision\":1300.5,\"currentOveragesWithPrecision\":300.5"), 100);   // Overages are outside the plan allowance.
         Used(Read("\"currentUsageWithPrecision\":600.0,\"bonuses\":[{\"usageLimit\":500}]"), 40);
         Assert.Equal("Power", Read("\"currentUsage\":1")!.Plan);
         Assert.Equal("https://q.eu-central-1.amazonaws.com/", KiroSource.Endpoint("arn:aws:codewhisperer:eu-central-1:1:profile/x"));
@@ -170,7 +167,7 @@ public class ProviderTests
         Assert.Null(WindsurfSource.ParsePlan(Parse("""{"planName":"Free"}"""), Now));
     }
 
-    /// 类型和预期不符时只能读不到，不能抛异常
+    /// Unexpected types should produce no reading without throwing.
     [Fact]
     public void UnexpectedTypes()
     {
