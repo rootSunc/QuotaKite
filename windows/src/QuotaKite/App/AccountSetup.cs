@@ -14,7 +14,7 @@ internal static class AccountSetup
         _ => L("Opens the official sign-in in a console window. The new account is kept in its own folder, so your current sign-in isn't affected.", "会在命令行窗口里打开官方登录。新账户保存在单独的目录，不影响你现在的登录。"),
     };
 
-    /// 返回错误说明；null 表示登录窗口已打开。finished 在窗口关闭后于后台线程调用
+    /// Return null when the sign-in window opens. Notify finished on a background thread after it closes.
     public static string? Login(Provider provider, Action finished)
     {
         var name = provider switch { Provider.Antigravity => "agy", Provider.Copilot => "gh", Provider.Cursor => "cursor-agent", _ => provider.ToString().ToLowerInvariant() };
@@ -43,7 +43,7 @@ internal static class AccountSetup
             {
                 process.Dispose();
                 if (previous is { Status: 0 } && previous.Text.Trim() is { Length: > 0 } user) Tool.Run(tool, ["auth", "switch", "--hostname", "github.com", "--user", user], TimeSpan.FromSeconds(15));
-                // 没有完成登录就不留下空目录
+                // Remove the empty directory after an incomplete sign-in.
                 try { if (Directory.Exists(home) && !Directory.EnumerateFileSystemEntries(home).Any()) Directory.Delete(home); } catch (IOException) { }
                 finished();
             };
@@ -66,10 +66,10 @@ internal static class AccountSetup
     }
 }
 
-/// 没有自动检测到时，用户可以怎么添加
+/// Ways to add an account when discovery fails.
 internal static class ManualSetup
 {
-    /// 可以填 API 密钥的服务，以及密钥对应的官方域名。没有列出的只能通过官方工具登录
+    /// Official API key hosts. Other services require signing in with their own tools.
     public static (string Name, string? Host)[] KeyHosts(this Provider provider) => provider switch
     {
         Provider.Kimi => [("Kimi Code", null)],
@@ -94,7 +94,7 @@ internal static class ManualSetup
         _ => "https://opencode.ai",
     };
 
-    /// 保存密钥并向官方接口查一次，被拒绝就删掉。返回错误说明；null 表示成功。在后台线程调用
+    /// Validate the saved key on a background thread and delete it if rejected. Return null on success.
     public static string? AddKey(string key, Account account)
     {
         if (!KeyStore.Save(key, account)) return L("Couldn't save the key to Windows Credential Manager.", "无法把密钥保存到 Windows 凭据管理器。");
@@ -102,21 +102,5 @@ internal static class ManualSetup
         if (error != Failure.SignedOut && error != Failure.NoPlan) return null;
         KeyStore.Delete(account);
         return error == Failure.SignedOut ? L("The service rejected this key.", "服务拒绝了这个密钥。") : error.Text;
-    }
-}
-
-/// Use the official CLI to manage the bundled Claude Code plugin.
-internal static class ClaudePlugin
-{
-    public static bool IsInstalled => Json.Obj(Files.ReadJson(Paths.InHome(".claude", "plugins", "installed_plugins.json"))?["plugins"])?["quotakite@quotakite"] != null;
-
-    public static string? Install() => Run("plugin", "install", "quotakite", "--marketplace", Path.Combine(AppContext.BaseDirectory, "claude-plugin"), "--scope", "user");
-    public static string? Uninstall() => Run("plugin", "uninstall", "quotakite@quotakite") ?? Run("plugin", "marketplace", "remove", "quotakite");
-
-    private static string? Run(params string[] arguments)
-    {
-        if (Tool.Find("claude") is not { } claude) return L("The claude command wasn't found.", "没有找到 claude 命令。");
-        if (Tool.Run(claude, arguments, TimeSpan.FromSeconds(60)) is not { } result) return L("Couldn't run claude.", "无法运行 claude。");
-        return result.Status == 0 ? null : result.Text is { Length: > 0 } text ? text[^Math.Min(400, text.Length)..] : L($"claude returned error {result.Status}.", $"claude 返回错误 {result.Status}。");
     }
 }
