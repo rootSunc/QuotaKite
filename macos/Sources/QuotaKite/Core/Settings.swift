@@ -7,14 +7,14 @@ struct Settings: Codable {
 
     var names: [String: String] = [:]
     var hidden: Set<String> = []
-    /// 用户对“是否参与菜单栏”的选择；没有选过的按是否为当前账户决定
+    /// Menu bar overrides default to the active accounts.
     var menuBar: [String: Bool] = [:]
     var cursor: [Saved] = []
-    /// 某个目录里的账户是从什么时候开始使用的，用来排除切换账户之前的日志
+    /// Track when each directory switched accounts so older log entries can be ignored.
     var seen: [String: Seen] = [:]
-    /// 已经默认开启过登录时启动。之后以用户的选择为准。必须可选，否则旧设置无法解码
+    /// Enable launch at login only once. Older settings omit this field.
     var loginItemSet: Bool?
-    /// 界面语言；nil 为默认的英文
+    /// A nil language defaults to English.
     var language: Language?
     /// Automatic checks are on by default. Keep the last result across restarts.
     var checksForUpdates: Bool?
@@ -22,7 +22,7 @@ struct Settings: Codable {
     var latestRelease: UpdateChecker.Release?
     /// Token counting is on by default.
     var countsTokens: Bool?
-    /// 手动填写过密钥的账户，密钥本身在钥匙串里
+    /// Accounts added by API key. The keys stay in Keychain.
     var keys: [SavedKey]?
 
     private static let path = Paths.support + "/settings.json"
@@ -39,7 +39,7 @@ struct Settings: Codable {
     }
 }
 
-/// 上次的读数，启动时先显示。只含百分比和重置时间。
+/// Last known quota readings for display at launch.
 enum Cache {
     private static let path = Paths.support + "/cache.json"
     static func load() -> [String: Reading] {

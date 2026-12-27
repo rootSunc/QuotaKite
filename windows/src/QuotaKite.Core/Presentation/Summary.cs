@@ -3,10 +3,10 @@ namespace QuotaKite;
 public enum TagKind { Ending, Idle, Problem, High }
 public sealed record Tag(TagKind Kind, string Text);
 
-/// 一个产品折叠时显示的内容
+/// Headline and tags for a collapsed provider row.
 public sealed class Summary
 {
-    /// 右侧的大数字：优先取参与托盘显示的账户里最紧张的窗口
+    /// Prefer the tightest window among accounts shown in the tray.
     public (Window Window, double Used)? Headline { get; }
     public List<Tag> Tags { get; } = [];
 
@@ -32,17 +32,17 @@ public sealed class Summary
     }
 }
 
-/// 托盘图标的内容：每个产品一根竖条
+/// One tray icon bar per provider.
 public sealed record TrayStatus(IReadOnlyList<(Provider Provider, int Used)> Bars, string? Update)
 {
     public static TrayStatus From(IReadOnlyList<Row> rows, string? update, DateTimeOffset now) => new(
         ProviderInfo.All.Select(provider => (provider, used: rows.Where(row => row.InTray && row.Account.Provider == provider).SelectMany(row => row.Windows).Max(w => w.Current(now))))
             .Where(x => x.used != null).Select(x => (x.provider, Format.Round(x.used!.Value))).ToList(), update);
 
-    /// 图标只有 16 像素宽，放得下 4 根：取用得最多的，仍按产品顺序排列
+    /// The 16-pixel icon fits four bars. Keep the highest values in provider order.
     public IReadOnlyList<(Provider Provider, int Used)> Visible => Bars.OrderByDescending(bar => bar.Used).Take(4).OrderBy(bar => bar.Provider).ToList();
 
-    /// 悬停提示。系统最多显示 127 个字符，用得多的排在前面
+    /// List the highest usage first within the 127-character tooltip limit.
     public string Tooltip
     {
         get

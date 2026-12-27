@@ -4,14 +4,14 @@ public enum Language { En, Zh }
 
 public static class Text
 {
-    /// 当前界面语言。默认英文，由设置决定
+    /// The interface defaults to English until the user selects a language.
     public static Language Current { get; set; } = Language.En;
     public static string Name(Language language) => language == Language.En ? "English" : "简体中文";
-    /// 按当前语言取文案
+    /// Select the text for the current language.
     public static string L(string english, string chinese) => Current == Language.En ? english : chinese;
 }
 
-/// 查询失败的原因。保存原因而不是文字，切换语言后能立即换过来
+/// Localize failures at display time so existing errors follow language changes.
 public sealed record Failure(Func<string> Message, string Id)
 {
     public string Text => Message();

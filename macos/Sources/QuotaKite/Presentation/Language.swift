@@ -4,14 +4,14 @@ enum Language: String, CaseIterable, Codable {
     case en, zh
 
     var name: String { self == .en ? "English" : "简体中文" }
-    /// 当前界面语言。默认英文，由设置决定
+    /// The interface defaults to English until the user selects a language.
     static var current: Language = Settings.load().language ?? .en
 }
 
-/// 按当前语言取文案
+/// Select the text for the current language.
 func L(_ english: String, _ chinese: String) -> String { Language.current == .en ? english : chinese }
 
-/// 查询失败的原因。保存原因而不是文字，切换语言后能立即换过来
+/// Localize failures at display time so existing errors follow language changes.
 enum Failure: Equatable {
     case missingTool(String), signedOut, queryFailed, timeout, badFormat, offline, limited, tooFrequent, noCopilot, noPlan, tokensOnly, renew(String), status(Int)
 

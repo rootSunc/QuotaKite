@@ -1,10 +1,10 @@
-import AppKit
+import Foundation
 
-/// 一个产品折叠时显示的内容
+/// Headline and tags for a collapsed provider row.
 struct Summary {
     enum Kind { case ending, idle, problem, high }
     struct Tag { var kind: Kind; var text: String }
-    /// 右侧的大数字：优先取参与菜单栏的账户里最紧张的窗口
+    /// Prefer the tightest window among accounts shown in the menu bar.
     var headline: (window: Window, used: Double)?
     var tags: [Tag] = []
 
@@ -25,16 +25,5 @@ struct Summary {
         if !idle.isEmpty { tags.append(Tag(kind: .idle, text: idle.count == 1 ? "\(idle[0].label) 0%" : L("\(idle.count) at 0%", "\(idle.count) 项 0%"))) }
         if windows.contains(where: { $0.isExpired(now) }) || rows.contains(where: \.isStale) { tags.append(Tag(kind: .problem, text: L("Needs refresh", "待刷新"))) }
         else if rows.contains(where: { $0.error != nil && $0.error != .tokensOnly }) { tags.append(Tag(kind: .problem, text: L("Check failed", "查询失败"))) }
-    }
-}
-
-extension Summary.Kind {
-    var color: NSColor {
-        switch self {
-        case .ending: .systemPurple
-        case .idle: .systemGreen
-        case .problem: .systemGray
-        case .high: .systemOrange
-        }
     }
 }

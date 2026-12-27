@@ -1,6 +1,4 @@
-import AppKit
-
-func tint(_ used: Double) -> NSColor { used >= 95 ? .systemRed : used >= 80 ? .systemOrange : .controlAccentColor }
+import Foundation
 
 func countdown(_ date: Date, now: Date = Date(), detailed: Bool = false) -> String {
     if date <= now { return L("Reset", "已重置") }
