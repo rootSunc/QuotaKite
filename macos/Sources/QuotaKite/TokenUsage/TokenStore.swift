@@ -20,6 +20,10 @@ extension TokenStats {
             if part == ["end"] { return }
             if part.count == 5, part[0] == "day", let new = Int(part[3]), let cached = Int(part[4]) {
                 days[String(part[1]), default: [:]][String(part[2])] = Tokens(new: new, cached: cached)
+            } else if part.count == 5, part[0] == "gemini" {
+                if gemini == nil { gemini = [:] }
+                gemini?[String(part[1])] = GeminiCheckpoint(day: String(part[2]), revision: String(part[3]),
+                                                           replies: Set(part[4].split(separator: ",").map(String.init)))
             } else if part.count == 2, part[0] == "officialAt", let time = Double(part[1]) {
                 officialAt = Date(timeIntervalSinceReferenceDate: time)
             } else if part.count == 4, part[0] == "official", let new = Int(part[2]), let cached = Int(part[3]) {
@@ -43,6 +47,9 @@ extension TokenStats {
         fputs(Self.header + "\n", file)
         for (day, values) in days {
             for (provider, tokens) in values { fputs("day\t\(day)\t\(provider)\t\(tokens.new)\t\(tokens.cached)\n", file) }
+        }
+        for (id, checkpoint) in gemini ?? [:] {
+            fputs("gemini\t\(id)\t\(checkpoint.day)\t\(checkpoint.revision)\t\(checkpoint.replies.joined(separator: ","))\n", file)
         }
         if let officialAt { fputs("officialAt\t\(officialAt.timeIntervalSinceReferenceDate)\n", file) }
         for (day, tokens) in official ?? [:] { fputs("official\t\(day)\t\(tokens.new)\t\(tokens.cached)\n", file) }

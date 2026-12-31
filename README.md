@@ -84,7 +84,7 @@ This experimental option is off by default. When a turn fails at the quota limit
 | <img src="shared/ProviderIcons/claude.png" width="20" align="absmiddle" alt="">&nbsp;**Claude** | 5-hour · Weekly | ✓ | Claude Code |
 | <img src="shared/ProviderIcons/openai.png" width="20" align="absmiddle" alt="">&nbsp;**Codex** | 5-hour · Weekly | ✓ | ✓ |
 | <img src="shared/ProviderIcons/cursor.png" width="20" align="absmiddle" alt="">&nbsp;**Grok / Cursor** | Weekly · Monthly | ✓ | ✓ |
-| <img src="shared/ProviderIcons/antigravity.png" width="20" align="absmiddle" alt="">&nbsp;**Antigravity** | 5-hour · Weekly | ✓ | — |
+| <img src="shared/ProviderIcons/antigravity.png" width="20" align="absmiddle" alt="">&nbsp;**Antigravity** | 5-hour · Weekly | ✓ | Gemini (desktop) |
 | <img src="shared/ProviderIcons/copilot.png" width="20" align="absmiddle" alt="">&nbsp;**GitHub Copilot** | Monthly | ✓ | — |
 | <img src="shared/ProviderIcons/windsurf.png" width="20" align="absmiddle" alt="">&nbsp;**Windsurf**<sup>†</sup> | Daily · Weekly · Monthly | — | — |
 | <img src="shared/ProviderIcons/kiro.png" width="20" align="absmiddle" alt="">&nbsp;**Kiro**<sup>†</sup> | Monthly | — | — |
@@ -94,6 +94,8 @@ This experimental option is off by default. When a turn fails at the quota limit
 | <img src="shared/ProviderIcons/workBuddy.png" width="20" align="absmiddle" alt="">&nbsp;**WorkBuddy**<sup>†</sup> | CodeBuddy CLI only | China / Global | ✓ |
 | <img src="shared/ProviderIcons/glm.png" width="20" align="absmiddle" alt="">&nbsp;**GLM Coding Plan**<sup>†</sup> | 5-hour · Weekly · Monthly | API keys | — |
 | <img src="shared/ProviderIcons/openCodeGo.png" width="20" align="absmiddle" alt="">&nbsp;**OpenCode Go**<sup>†</sup> | 5-hour · Weekly · Monthly | API keys | — |
+
+Keep the Antigravity desktop app open to count Gemini tokens. QuotaKite checks its local service for changes. Older conversations may be missing, and CLI usage is excluded.
 
 Quotas vary by plan. Grok and Cursor share a weekly quota on newer plans.
 

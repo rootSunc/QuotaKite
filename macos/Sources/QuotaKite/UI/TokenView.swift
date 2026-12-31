@@ -17,8 +17,8 @@ final class TokenView: PanelView {
         let start = TokenStats.day(back: TokenStats.span - 1)
         let partial = stats.providers.compactMap { provider in stats.firstDay(provider).flatMap { $0 > start ? name(provider) + " " + shortDay($0) : nil } }
         return [L("Approximate. Includes context re-read from the cache.", "大致数字，包含从缓存重读的上下文。")]
-            + (partial.isEmpty ? [] : stride(from: 0, to: partial.count, by: 3).map { index in
-                (index == 0 ? L("Records start: ", "最早记录：") : "") + partial[index..<min(index + 3, partial.count)].joined(separator: L(", ", "，"))
+            + (partial.isEmpty ? [] : stride(from: 0, to: partial.count, by: 2).map { index in
+                (index == 0 ? L("Records start: ", "最早记录：") : "") + partial[index..<min(index + 2, partial.count)].joined(separator: L(", ", "，"))
             })
     }
 
@@ -80,7 +80,13 @@ final class TokenView: PanelView {
         for note in notes { text(note, left, y, 10.5, .regular, .tertiaryLabelColor, max: right - left); y += 15 }
     }
 
-    private func name(_ provider: Provider) -> String { provider == .claude ? "Claude Code" : provider.name }
+    private func name(_ provider: Provider) -> String {
+        switch provider {
+        case .claude: "Claude Code"
+        case .antigravity: "Gemini"
+        default: provider.name
+        }
+    }
 
     private func drawChart(_ chart: TokenChart) {
         let frame = Self.chartFrame, left = frame.minX, right = frame.maxX, base = frame.maxY

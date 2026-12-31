@@ -84,7 +84,7 @@ Esta función experimental está desactivada de forma predeterminada. Si un turn
 | <img src="shared/ProviderIcons/claude.png" width="20" align="absmiddle" alt="">&nbsp;**Claude** | 5 horas · Semanal | ✓ | Claude Code |
 | <img src="shared/ProviderIcons/openai.png" width="20" align="absmiddle" alt="">&nbsp;**Codex** | 5 horas · Semanal | ✓ | ✓ |
 | <img src="shared/ProviderIcons/cursor.png" width="20" align="absmiddle" alt="">&nbsp;**Grok / Cursor** | Semanal · Mensual | ✓ | ✓ |
-| <img src="shared/ProviderIcons/antigravity.png" width="20" align="absmiddle" alt="">&nbsp;**Antigravity** | 5 horas · Semanal | ✓ | — |
+| <img src="shared/ProviderIcons/antigravity.png" width="20" align="absmiddle" alt="">&nbsp;**Antigravity** | 5 horas · Semanal | ✓ | Gemini (escritorio) |
 | <img src="shared/ProviderIcons/copilot.png" width="20" align="absmiddle" alt="">&nbsp;**GitHub Copilot** | Mensual | ✓ | — |
 | <img src="shared/ProviderIcons/windsurf.png" width="20" align="absmiddle" alt="">&nbsp;**Windsurf**<sup>†</sup> | Diaria · Semanal · Mensual | — | — |
 | <img src="shared/ProviderIcons/kiro.png" width="20" align="absmiddle" alt="">&nbsp;**Kiro**<sup>†</sup> | Mensual | — | — |
@@ -94,6 +94,8 @@ Esta función experimental está desactivada de forma predeterminada. Si un turn
 | <img src="shared/ProviderIcons/workBuddy.png" width="20" align="absmiddle" alt="">&nbsp;**WorkBuddy**<sup>†</sup> | Solo CodeBuddy CLI | China / Global | ✓ |
 | <img src="shared/ProviderIcons/glm.png" width="20" align="absmiddle" alt="">&nbsp;**GLM Coding Plan**<sup>†</sup> | 5 horas · Semanal · Mensual | Claves de API | — |
 | <img src="shared/ProviderIcons/openCodeGo.png" width="20" align="absmiddle" alt="">&nbsp;**OpenCode Go**<sup>†</sup> | 5 horas · Semanal · Mensual | Claves de API | — |
+
+Mantén abierta la aplicación de escritorio de Antigravity para contar los tokens de Gemini. QuotaKite consulta los cambios en su servicio local. Pueden faltar conversaciones antiguas y se excluye el uso de la CLI.
 
 Las cuotas dependen del plan. En los planes más recientes, Grok y Cursor comparten la cuota semanal.
 

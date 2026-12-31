@@ -12,7 +12,7 @@ internal sealed class TokenView
     public TokenStats Stats = new();
     public bool IsScanning;
 
-    public static string Name(Provider provider) => provider switch { Provider.Claude => "Claude Code", _ => provider.Name() };
+    public static string Name(Provider provider) => provider switch { Provider.Claude => "Claude Code", Provider.Antigravity => "Gemini", _ => provider.Name() };
 
     public bool Hover(PointF? point)
     {
@@ -29,7 +29,7 @@ internal sealed class TokenView
         var start = TokenStats.Day(TokenStats.Span - 1, now);
         var partial = Stats.Providers.Select(provider => (provider, day: Stats.FirstDay(provider)!)).Where(x => string.CompareOrdinal(x.day, start) > 0).Select(x => Name(x.provider) + " " + ShortDay(x.day));
         return [L("Approximate. Includes context re-read from the cache.", "大致数字，包含从缓存重读的上下文。"),
-            .. partial.Chunk(3).Select((names, index) => (index == 0 ? L("Records start: ", "最早记录：") : "") + string.Join(L(", ", "，"), names))];
+            .. partial.Chunk(2).Select((names, index) => (index == 0 ? L("Records start: ", "最早记录：") : "") + string.Join(L(", ", "，"), names))];
     }
     /// 2026-12-05 → 12/5
     private static string ShortDay(string day) => $"{int.Parse(day[5..7])}/{int.Parse(day[8..])}";

@@ -77,6 +77,9 @@ public sealed class TokenCounter(Action<Action> post) : IDisposable
                 });
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            // An incompatible desktop response must not stall the other token sources.
+            try { changed |= GeminiTokens.Scan(saved, cancel); }
+            catch (Exception e) when (e is System.Text.Json.JsonException or ArgumentException or FormatException) { }
             if (changed && !cancel.IsCancellationRequested) Files.Save(File, saved);
             var now = DateTimeOffset.UtcNow;
             if (!cancel.IsCancellationRequested && (now - asked).TotalHours >= 1 && (now - saved.OfficialAt).TotalHours >= 1)

@@ -66,7 +66,8 @@ final class TokenCounter {
                 self.publish($0)
                 if -lastSave.timeIntervalSinceNow > 15 { self.save($0); lastSave = Date() }
             })
-            if changed { self.save(stats) }
+            let geminiChanged = stats.scanGemini(isCancelled: { self.isStopped })
+            if changed || geminiChanged { self.save(stats) }
             let now = Date()
             if !self.isStopped, now.timeIntervalSince(max(self.askedAt, stats.officialAt ?? .distantPast)) >= 3600 {
                 self.askedAt = now

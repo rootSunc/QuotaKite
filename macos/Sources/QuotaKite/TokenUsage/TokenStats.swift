@@ -25,6 +25,8 @@ struct TokenStats: Decodable {
 
     /// Usage by local date (yyyy-MM-dd) and provider.
     var days: [String: [String: Tokens]] = [:]
+    /// Absent in older caches. Saved atomically with the daily totals.
+    var gemini: [String: GeminiCheckpoint]?
     /// Track logs by inode so a rename during rotation or archiving preserves the offset.
     var files: [String: Cursor] = [:]
 

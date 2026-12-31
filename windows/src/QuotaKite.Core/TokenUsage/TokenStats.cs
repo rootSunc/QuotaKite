@@ -28,6 +28,7 @@ public sealed class TokenStats
 
     /// Usage by local date (yyyy-MM-dd) and provider.
     public Dictionary<string, Dictionary<Provider, Tokens>> Days { get; set; } = [];
+    public Dictionary<string, GeminiCheckpoint> Gemini { get; set; } = [];
     /// Use a path digest to keep project names out of the saved data.
     public Dictionary<string, Cursor> Files { get; set; } = [];
     private static string Id(string path) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(path)))[..16];

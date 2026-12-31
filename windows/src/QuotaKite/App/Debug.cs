@@ -55,7 +55,7 @@ internal static class Debug
         foreach (var (provider, values) in new (Provider, double[])[]
         {
             (Provider.Claude, [18, 24, 14, 9, 3, 11, 16, 12, 8, 5, 2, 7, 13, 10]), (Provider.Codex, [7, 15, 12, 6, 0, 4, 9, 8, 3]),
-            (Provider.Cursor, [2, 1, 3, 0, 0, 2]), (Provider.Kimi, [3, 5, 2, 4, 1]), (Provider.WorkBuddy, [1.4, 0.8, 2.1, 0, 0.6, 1.2]),
+            (Provider.Cursor, [2, 1, 3, 0, 0, 2]), (Provider.Antigravity, [4, 3, 8, 2, 5]), (Provider.Kimi, [3, 5, 2, 4, 1]), (Provider.WorkBuddy, [1.4, 0.8, 2.1, 0, 0.6, 1.2]),
         })
             foreach (var (back, value) in values.Index())
             {
