@@ -68,8 +68,9 @@ public sealed record Window(Kind Kind, double? Used, DateTimeOffset? ResetsAt = 
     });
 }
 
-/// 一次登录。Home 是登录所在的目录；null 表示 CLI 的默认位置。
-public sealed record Account(Provider Provider, string Id, string Label, string? Home, bool IsCurrent)
+/// One sign-in. Home is its folder; null means the CLI's default location.
+/// IsDesktop: signed in to the Claude desktop app only. The CLI can't query it or switch to it.
+public sealed record Account(Provider Provider, string Id, string Label, string? Home, bool IsCurrent, bool IsDesktop = false)
 {
     public string Key => Provider + ":" + Id;
 }

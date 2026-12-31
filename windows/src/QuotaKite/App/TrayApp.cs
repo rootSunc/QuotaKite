@@ -30,6 +30,7 @@ internal sealed class TrayApp : ApplicationContext
         SystemEvents.UserPreferenceChanged += PreferenceChanged;
         SystemEvents.PowerModeChanged += PowerChanged;
         scheduler.Start();
+        Task.Run(ClaudePlugin.UpdateIfNeeded);
         tokens = new(Post);
         tokens.Changed += UpdatePanel;
         if (Settings.CountsTokens) tokens.Start();
@@ -263,7 +264,7 @@ internal sealed class TrayApp : ApplicationContext
         {
             items.Add(new ToolStripSeparator());
             items.Add(new ToolStripMenuItem(provider.Name() + L(" · Select at least two", " · 至少选择两个账户")) { Enabled = false });
-            foreach (var account in scheduler.AllAccounts.Where(a => a.Provider == provider))
+            foreach (var account in scheduler.AllAccounts.Where(a => a.Provider == provider && !a.IsDesktop))
             {
                 var selected = Settings.TerminalAccounts.Contains(account.Key);
                 var title = scheduler.Name(account) + (account.IsCurrent ? L(" (default)", "（默认）") : "");
@@ -399,7 +400,7 @@ internal sealed class TrayApp : ApplicationContext
     {
         var message = connected
             ? L("This uninstalls the quotakite plugin from Claude Code. Claude quotas will then update only occasionally.", "将从 Claude Code 卸载 quotakite 插件。之后 Claude 额度只能不定时更新。")
-            : L("This installs the quotakite plugin in Claude Code. It only writes your 5-hour and weekly usage percentages and reset times to this PC. It doesn't read conversations or change your status line. Takes effect in new sessions.", "将在 Claude Code 中安装 quotakite 插件。它只把 5 小时和每周的已用百分比、重置时间写到本机，不读取对话，也不改状态栏设置。新开的会话生效。");
+            : L("This installs the quotakite plugin in Claude Code. It only writes your 5-hour and weekly usage percentages and reset times to this PC, plus your account email in desktop app sessions. It doesn't read conversations or change your status line. Takes effect in new sessions.", "将在 Claude Code 中安装 quotakite 插件。它只把 5 小时和每周的已用百分比、重置时间写到本机，桌面版会话还会写入账户邮箱；不读取对话，也不改状态栏设置。新开的会话生效。");
         if (!Dialogs.Confirm(connected ? L("Disconnect Claude Code?", "断开 Claude Code？") : L("Connect Claude Code?", "连接 Claude Code？"), message, connected ? L("Disconnect", "断开") : L("Connect", "连接"))) return;
         Task.Run(() => connected ? ClaudePlugin.Uninstall() : ClaudePlugin.Install()).ContinueWith(task => Post(() =>
         {

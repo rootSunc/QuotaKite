@@ -10,7 +10,7 @@ struct ClaudeSource: Source {
     }
 
     func discover(_ settings: Settings) -> [Account] {
-        unique(([nil] + Settings.addedHomes(.claude)).compactMap { home in
+        let logins = ([nil] as [String?] + Settings.addedHomes(.claude)).compactMap { (home: String?) -> Account? in
             autoreleasepool {
                 let path = (home ?? Paths.home) + "/.claude.json"
                 guard let login = json(FileManager.default.contents(atPath: path))?["oauthAccount"] as? JSON,
@@ -18,11 +18,28 @@ struct ClaudeSource: Source {
                 let id = user + "_" + (login["organizationUuid"] as? String ?? "")
                 return Account(provider: .claude, id: id, label: login["emailAddress"] as? String ?? "", home: home, isCurrent: home == nil)
             }
-        })
+        }
+        return unique(logins + Self.desktopAccounts())
+    }
+
+    /// The plugin marks readings from desktop app sessions, which can use a different account from the CLI.
+    static func desktopAccounts(in folder: String = Paths.claudeLive, now: Date = Date()) -> [Account] {
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { !$0.hasPrefix(".") && $0.hasSuffix(".json") }
+        let found = names.compactMap { name -> (id: String, email: String, at: Date)? in
+            let path = folder + "/" + name
+            // Drop accounts unused for a whole weekly window.
+            guard let at = modified(path), now.timeIntervalSince(at) < 7 * 86400, let file = json(FileManager.default.contents(atPath: path)),
+                  number(file["version"]) == 2, let desktop = file["desktop"] as? JSON else { return nil }
+            return (String(name.dropLast(5)), desktop["email"] as? String ?? "", at)
+        }.sorted { $0.at > $1.at }
+        return found.enumerated().map { index, item in
+            Account(provider: .claude, id: item.id, label: item.email, home: nil, isCurrent: index == 0, isDesktop: true)
+        }
     }
 
     func local(_ account: Account, _ settings: Settings, changed: Set<String>?) -> Reading? {
-        let config = autoreleasepool { self.config(account) }
+        // .claude.json describes the CLI's account, not the desktop app's.
+        let config = account.isDesktop ? nil : autoreleasepool { self.config(account) }
         let cached = config.flatMap { Self.parseCache($0, accountID: account.id) }
         let path = Paths.claudeLive + "/" + account.id + ".json"
         var live: Reading?
@@ -34,6 +51,7 @@ struct ClaudeSource: Source {
     }
 
     func remote(_ account: Account) -> FetchResult {
+        if account.isDesktop { return .failed(.renew("Claude")) }
         guard let claude = Tool.find("claude") else { return .failed(.missingTool("claude")) }
         let started = Date()
         // /usage 不消耗额度，并由 CLI 自己续期登录；不加载用户设置，因此不会触发用户的 hooks 和插件
@@ -49,7 +67,9 @@ struct ClaudeSource: Source {
     }
 
     static func parseLive(_ data: Data?, at: Date) -> Reading? {
-        let windows = (json(data)?["windows"] as? [JSON] ?? []).compactMap { item -> Window? in
+        // Older plugins saved desktop app readings under the CLI's account.
+        guard let file = json(data), number(file["version"]) == 2 else { return nil }
+        let windows = (file["windows"] as? [JSON] ?? []).compactMap { item -> Window? in
             guard let used = number(item["percentUsed"]) else { return nil }
             switch item["kind"] as? String {
             case "five_hour": return Window(kind: .fiveHour, used: used, resetsAt: isoDate(item["resetsAt"]))

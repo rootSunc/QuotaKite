@@ -91,6 +91,8 @@ struct Account: Equatable {
     var label: String
     var home: String?
     var isCurrent: Bool
+    /// Signed in to the Claude desktop app only. The CLI can't query it or switch to it.
+    var isDesktop = false
 
     var key: String { provider.rawValue + ":" + id }
 }

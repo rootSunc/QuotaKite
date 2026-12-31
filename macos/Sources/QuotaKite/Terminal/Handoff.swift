@@ -54,7 +54,7 @@ struct Handoff {
     static func accounts(_ provider: Provider, _ settings: Settings) -> [Account] {
         let allowed = settings.terminalAccounts ?? []
         guard allowed.count >= 2 else { return [] }
-        return sources[provider]!.discover(settings).filter { allowed.contains($0.key) }
+        return sources[provider]!.discover(settings).filter { allowed.contains($0.key) && !$0.isDesktop }
     }
 
     static func usage(_ reading: Reading?, now: Date) -> Double? {

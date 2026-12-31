@@ -34,6 +34,34 @@ public sealed class RuleTests : IDisposable
     }
 
     [Fact]
+    public void ClaudeDesktopAccounts()
+    {
+        var now = DateTimeOffset.UtcNow;
+        Directory.CreateDirectory(Paths.ClaudeLive);
+        void Write(string name, string text, TimeSpan age)
+        {
+            var path = Path.Combine(Paths.ClaudeLive, name);
+            File.WriteAllText(path, text);
+            File.SetLastWriteTimeUtc(path, (now - age).UtcDateTime);
+        }
+        Write("user-1_org-1.json", """{"version":2,"desktop":{"email":"old@example.com"},"windows":[]}""", TimeSpan.FromHours(1));
+        Write("user-2_org-2.json", """{"version":2,"desktop":{"email":"work@example.com"},"windows":[]}""", TimeSpan.FromMinutes(1));
+        Write("user-3_org-3.json", """{"version":2,"windows":[]}""", TimeSpan.FromSeconds(1));
+        Write("user-4_org-4.json", """{"windows":[]}""", TimeSpan.FromSeconds(1));
+        Write("user-5_org-5.json", """{"version":2,"desktop":{"email":"gone@example.com"},"windows":[]}""", TimeSpan.FromDays(8));
+        Write(".user-6_org-6.json", """{"version":2,"desktop":{"email":"temp@example.com"},"windows":[]}""", TimeSpan.FromSeconds(1));
+        var source = new ClaudeSource();
+        var found = source.Discover(new Settings()).ToArray();
+        Assert.Equal([
+            new(Provider.Claude, "user-2_org-2", "work@example.com", null, true, true),
+            new(Provider.Claude, "user-1_org-1", "old@example.com", null, false, true),
+        ], found);
+        Assert.Equal(Failure.Renew("Claude"), source.Remote(found[0]).Error);   // The CLI can't query a desktop account.
+        var settings = new Settings { TerminalAccounts = [.. found.Select(a => a.Key)] };
+        Assert.Empty(Handoff.Accounts(Provider.Claude, settings));
+    }
+
+    [Fact]
     public void StorageNamePreservesOnlyRecognizedSettings()
     {
         Assert.Equal("QuotaKite", Paths.ResolveStorageName(Paths.Local));
@@ -298,7 +326,7 @@ public sealed class RuleTests : IDisposable
     public async Task SchedulerFollowsLiveFile()
     {
         Write("""{"oauthAccount":{"accountUuid":"u","organizationUuid":"o"}}""", ".claude.json");
-        void Live(int used) => Write($$"""{"windows":[{"kind":"five_hour","percentUsed":{{used}}}]}""", "AppData", "Local", "QuotaKite", "claude", "u_o.json");
+        void Live(int used) => Write($$"""{"version":2,"windows":[{"kind":"five_hour","percentUsed":{{used}}}]}""", "AppData", "Local", "QuotaKite", "claude", "u_o.json");
         Live(10);
         var gate = new object();
         using var scheduler = new Scheduler(action => { lock (gate) action(); });

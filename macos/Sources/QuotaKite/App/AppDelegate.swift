@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         scheduler.onActivity = { [unowned self] in layout() }
         scheduler.start()
+        DispatchQueue.global(qos: .utility).async { ClaudePlugin.updateIfNeeded() }
         tokens.onChange = { [unowned self] in
             layout()
             if logging { print("tokens", tokens.isScanning ? "scanning" : "done", TokenStats.day(Date()), tokens.stats.total(days: 1).total) }
@@ -322,7 +323,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for provider in [Provider.claude, .codex] {
             menu.addItem(.separator())
             menu.addItem(NSMenuItem.sectionHeader(title: provider.name + L(" · Select at least two", " · 至少选择两个账户")))
-            for account in scheduler.allAccounts where account.provider == provider {
+            for account in scheduler.allAccounts where account.provider == provider && !account.isDesktop {
                 let selected = scheduler.settings.terminalAccounts?.contains(account.key) == true
                 let title = scheduler.name(account) + (account.isCurrent ? L(" (default)", "（默认）") : "")
                 add(menu, title, checked: selected) { [unowned self] in
@@ -477,7 +478,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func toggleClaudePlugin(_ connected: Bool) {
         let message = connected
             ? L("This uninstalls the quotakite plugin from Claude Code. Claude quotas will then update only occasionally.", "将从 Claude Code 卸载 quotakite 插件。之后 Claude 额度只能不定时更新。")
-            : L("This installs the quotakite plugin in Claude Code. It only writes your 5-hour and weekly usage percentages and reset times to this Mac. It doesn't read conversations or change your status line. Takes effect in new sessions.", "将在 Claude Code 中安装 quotakite 插件。它只把 5 小时和每周的已用百分比、重置时间写到本机，不读取对话，也不改状态栏设置。新开的会话生效。")
+            : L("This installs the quotakite plugin in Claude Code. It only writes your 5-hour and weekly usage percentages and reset times to this Mac, plus your account email in desktop app sessions. It doesn't read conversations or change your status line. Takes effect in new sessions.", "将在 Claude Code 中安装 quotakite 插件。它只把 5 小时和每周的已用百分比、重置时间写到本机，桌面版会话还会写入账户邮箱；不读取对话，也不改状态栏设置。新开的会话生效。")
         guard alert(connected ? L("Disconnect Claude Code?", "断开 Claude Code？") : L("Connect Claude Code?", "连接 Claude Code？"), message, buttons: [connected ? L("Disconnect", "断开") : L("Connect", "连接"), L("Cancel", "取消")]) else { return }
         DispatchQueue.global(qos: .userInitiated).async {
             let problem = connected ? ClaudePlugin.uninstall() : ClaudePlugin.install()

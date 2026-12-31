@@ -9,11 +9,34 @@ final class ProviderTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_798_000_000)
 
     func testClaudePluginFile() {
-        let reading = ClaudeSource.parseLive(Data(#"{"windows":[{"kind":"five_hour","percentUsed":12.5,"resetsAt":"2026-12-24T22:50:00.000Z"},{"kind":"seven_day","percentUsed":69},{"kind":"spend_limit","percentUsed":99}]}"#.utf8), at: now)
+        let reading = ClaudeSource.parseLive(Data(#"{"version":2,"windows":[{"kind":"five_hour","percentUsed":12.5,"resetsAt":"2026-12-24T22:50:00.000Z"},{"kind":"seven_day","percentUsed":69},{"kind":"spend_limit","percentUsed":99}]}"#.utf8), at: now)
         XCTAssertEqual(reading?.windows.map(\.label), ["5 小时", "每周"])
         XCTAssertEqual(reading?.windows.map(\.used), [12.5, 69])
         XCTAssertEqual(reading?.windows[0].resetsAt, Date(timeIntervalSince1970: 1_798_152_600))
         XCTAssertNil(ClaudeSource.parseLive(Data("{\"windo".utf8), at: now), "写了一半的文件不能当作数据")
+        XCTAssertNil(ClaudeSource.parseLive(Data(#"{"windows":[{"kind":"five_hour","percentUsed":13}]}"#.utf8), at: now), "Older plugins could save the wrong account")
+    }
+
+    func testClaudeDesktopAccounts() throws {
+        let fm = FileManager.default, folder = NSTemporaryDirectory() + UUID().uuidString
+        try fm.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(atPath: folder) }
+        func write(_ name: String, _ text: String, age: TimeInterval) throws {
+            try Data(text.utf8).write(to: URL(fileURLWithPath: folder + "/" + name))
+            try fm.setAttributes([.modificationDate: now.addingTimeInterval(-age)], ofItemAtPath: folder + "/" + name)
+        }
+        try write("user-1_org-1.json", #"{"version":2,"desktop":{"email":"old@example.com"},"windows":[]}"#, age: 3600)
+        try write("user-2_org-2.json", #"{"version":2,"desktop":{"email":"work@example.com"},"windows":[]}"#, age: 60)
+        try write("user-3_org-3.json", #"{"version":2,"windows":[]}"#, age: 1)
+        try write("user-4_org-4.json", #"{"windows":[]}"#, age: 1)
+        try write("user-5_org-5.json", #"{"version":2,"desktop":{"email":"gone@example.com"},"windows":[]}"#, age: 8 * 86400)
+        try write(".user-6_org-6.json", #"{"version":2,"desktop":{"email":"temp@example.com"},"windows":[]}"#, age: 1)
+        let found = ClaudeSource.desktopAccounts(in: folder, now: now)
+        XCTAssertEqual(found, [
+            Account(provider: .claude, id: "user-2_org-2", label: "work@example.com", home: nil, isCurrent: true, isDesktop: true),
+            Account(provider: .claude, id: "user-1_org-1", label: "old@example.com", home: nil, isCurrent: false, isDesktop: true),
+        ])
+        guard case .failed(.renew("Claude"), _) = ClaudeSource().remote(found[0]) else { return XCTFail("The CLI can't query a desktop account") }
     }
 
     func testClaudeCacheBelongsToAccount() {

@@ -64,7 +64,7 @@ public static class Handoff
     }
 
     public static Account[] Accounts(Provider provider, Settings settings) => settings.TerminalAccounts.Count < 2 ? [] :
-        Source.All[provider].Discover(settings).Where(a => settings.TerminalAccounts.Contains(a.Key)).DistinctBy(a => a.Key).ToArray();
+        Source.All[provider].Discover(settings).Where(a => settings.TerminalAccounts.Contains(a.Key) && !a.IsDesktop).DistinctBy(a => a.Key).ToArray();
 
     public static double? Usage(Reading? reading, DateTimeOffset now) =>
         reading != null && (now - reading.At).TotalSeconds is >= 0 and <= 900

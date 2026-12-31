@@ -1,5 +1,5 @@
 {
   "name": "quotakite",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Saves 5-hour and weekly usage percentages and reset times for QuotaKite on macOS and Windows"
 }

@@ -2,9 +2,18 @@ import Foundation
 
 /// Use the official CLI to manage the bundled Claude Code plugin.
 enum ClaudePlugin {
-    static var isInstalled: Bool {
+    private static var installed: [JSON]? {
         let file = json(FileManager.default.contents(atPath: Paths.home + "/.claude/plugins/installed_plugins.json"))
-        return (file?["plugins"] as? JSON)?["quotakite@quotakite"] != nil
+        return (file?["plugins"] as? JSON)?["quotakite@quotakite"] as? [JSON]
+    }
+    static var isInstalled: Bool { installed != nil }
+
+    /// Claude Code keeps its own copy of the plugin, so app updates don't reach it by themselves.
+    static func updateIfNeeded() {
+        guard let installed, let manifest = Bundle.main.resourceURL?.appendingPathComponent("claude-plugin/.claude-plugin/plugin.json").path,
+              let version = json(FileManager.default.contents(atPath: manifest))?["version"] as? String,
+              installed.contains(where: { $0["version"] as? String != version }) else { return }
+        _ = run(["plugin", "update", "quotakite@quotakite"])
     }
 
     static func install() -> String? {

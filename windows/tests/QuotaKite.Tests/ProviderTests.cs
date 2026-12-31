@@ -14,11 +14,12 @@ public class ProviderTests
     [Fact]
     public void Claude()
     {
-        var live = ClaudeSource.ParseLive("""{"windows":[{"kind":"five_hour","percentUsed":12.5,"resetsAt":"2026-12-24T22:50:00.000Z"},{"kind":"seven_day","percentUsed":69},{"kind":"spend_limit","percentUsed":99}]}"""u8.ToArray(), Now);
+        var live = ClaudeSource.ParseLive("""{"version":2,"windows":[{"kind":"five_hour","percentUsed":12.5,"resetsAt":"2026-12-24T22:50:00.000Z"},{"kind":"seven_day","percentUsed":69},{"kind":"spend_limit","percentUsed":99}]}"""u8.ToArray(), Now);
         Used(live, 12.5, 69);
         Kinds(live, Kind.FiveHour, Kind.Weekly);
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1_798_152_600), live!.Windows[0].ResetsAt);
         Assert.Null(ClaudeSource.ParseLive("{\"windo"u8.ToArray(), Now));   // Ignore incomplete files.
+        Assert.Null(ClaudeSource.ParseLive("""{"windows":[{"kind":"five_hour","percentUsed":13}]}"""u8.ToArray(), Now));   // Older plugins could save the wrong account.
 
         var config = Parse("""{"oauthAccount":{"organizationType":"claude_team"},"cachedUsageUtilization":{"fetchedAtMs":1798000000000,"accountUuid":"user-1","utilization":{"five_hour":{"utilization":10,"resets_at":"2026-12-24T17:30:00.123456+00:00"},"seven_day":{"utilization":59,"resets_at":null},"seven_day_opus":null}}}""");
         var cached = ClaudeSource.ParseCache(config, "user-1_org-1");

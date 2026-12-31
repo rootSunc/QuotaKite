@@ -12,11 +12,27 @@ public sealed class ClaudeSource : Source
     {
         var login = Obj(Config(home)?["oauthAccount"]);
         return Str(login?["accountUuid"]) is { } user ? new Account(Provider.Claude, user + "_" + Str(login!["organizationUuid"]), Str(login["emailAddress"]) ?? "", home, home == null) : null;
-    }).OfType<Account>();
+    }).OfType<Account>().Concat(DesktopAccounts(DateTimeOffset.UtcNow)).DistinctBy(account => account.Key);
+
+    /// The plugin marks readings from desktop app sessions, which can use a different account from the CLI.
+    public static IEnumerable<Account> DesktopAccounts(DateTimeOffset now)
+    {
+        string[] paths;
+        try { paths = Directory.GetFiles(Paths.ClaudeLive, "*.json"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
+        // Drop accounts unused for a whole weekly window.
+        return paths.Where(path => !Path.GetFileName(path).StartsWith('.'))
+            .Select(path => (Path: path, At: Files.Modified(path), File: Files.ReadJson(path)))
+            .Where(x => now - x.At < TimeSpan.FromDays(7) && Num(x.File?["version"]) == 2 && Obj(x.File!["desktop"]) != null)
+            .OrderByDescending(x => x.At)
+            .Select((x, index) => new Account(Provider.Claude, Path.GetFileNameWithoutExtension(x.Path), Str(Obj(x.File!["desktop"])!["email"]) ?? "", null, index == 0, IsDesktop: true))
+            .ToArray();
+    }
 
     public override Reading? Local(Account account, Settings settings, IReadOnlySet<string>? changed)
     {
-        var config = Config(account.Home);
+        // .claude.json describes the CLI's account, not the desktop app's.
+        var config = account.IsDesktop ? null : Config(account.Home);
         var cached = ParseCache(config, account.Id);
         var path = Path.Combine(Paths.ClaudeLive, account.Id + ".json");
         var live = Files.Modified(path) is { } modified ? ParseLive(Files.Read(path), modified) : null;
@@ -26,6 +42,7 @@ public sealed class ClaudeSource : Source
 
     public override FetchResult Remote(Account account)
     {
+        if (account.IsDesktop) return Failure.Renew("Claude");
         if (Tool.Find("claude") is not { } claude) return Failure.MissingTool("claude");
         var started = DateTimeOffset.UtcNow;
         // /usage 不消耗额度，并由 CLI 自己续期登录；不加载用户设置，因此不会触发用户的 hooks 和插件
@@ -37,7 +54,8 @@ public sealed class ClaudeSource : Source
 
     private static string? Plan(JsonObject? config) => Capitalized(Str(Obj(config?["oauthAccount"])?["organizationType"])?.Replace("claude_", ""));
 
-    public static Reading? ParseLive(byte[] data, DateTimeOffset at) => Reading.From(List(Parse(data)?["windows"]).Select(item =>
+    // Older plugins saved desktop app readings under the CLI's account, so ignore files without a version.
+    public static Reading? ParseLive(byte[] data, DateTimeOffset at) => Parse(data) is not { } file || Num(file["version"]) != 2 ? null : Reading.From(List(file["windows"]).Select(item =>
         Num(item["percentUsed"]) is not { } used ? null : Str(item["kind"]) switch
         {
             "five_hour" => new Window(Kind.FiveHour, used, IsoDate(item["resetsAt"])),
