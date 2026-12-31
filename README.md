@@ -69,6 +69,14 @@ Both apps bundle the same [provider icons](shared/ProviderIcons/) and [Claude Co
 
 </details>
 
+## Continue a terminal session on another account
+
+1. Open **••• → Terminal Auto-Switch** and install the integration for Zsh or Bash on macOS, or PowerShell on Windows (native `.exe` clients).
+2. For each tool, select the default account and at least one other account authorized to receive the same code, conversation and tool output.
+3. Open a new terminal and run `claude` or `codex` as usual. Use the same menu to remove the integration.
+
+This experimental option is off by default. When a turn fails at the quota limit, QuotaKite picks the eligible account with the most headroom, restarts the official CLI in the same terminal and asks it to continue from a copy of the session. Each account is tried once per launch. The CLI may ask for confirmation. Unsaved input and running processes may be lost. Use only where your plan and organization permit account switching.
+
 ## Supported tools
 
 | Tool | Quotas | Multiple accounts | Token usage |

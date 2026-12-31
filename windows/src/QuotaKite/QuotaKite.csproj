@@ -14,6 +14,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../QuotaKite.Core/QuotaKite.Core.csproj" />
+    <ProjectReference Include="../QuotaKite.Terminal/QuotaKite.Terminal.csproj" />
     <Using Include="QuotaKite.Text" Static="true" />
     <Content Include="../../../shared/claude-plugin/**" Exclude="**/.DS_Store" LinkBase="claude-plugin" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../../shared/ProviderIcons/*.png" LinkBase="ProviderIcons" CopyToOutputDirectory="PreserveNewest" />

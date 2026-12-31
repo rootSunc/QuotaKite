@@ -69,6 +69,14 @@ Ambas aplicaciones incluyen los mismos [iconos de los servicios](shared/Provider
 
 </details>
 
+## Continuar una sesión de terminal con otra cuenta
+
+1. Abre **••• → Terminal Auto-Switch** e instala la integración para Zsh o Bash en macOS, o para PowerShell en Windows (clientes `.exe` nativos).
+2. Para cada herramienta, selecciona la cuenta predeterminada y al menos otra cuenta autorizada para recibir el mismo código, la conversación y los resultados de las herramientas.
+3. Abre otra terminal y ejecuta `claude` o `codex` como de costumbre. Puedes quitar la integración desde el mismo menú.
+
+Esta función experimental está desactivada de forma predeterminada. Si un turno falla por falta de cuota, QuotaKite elige la cuenta disponible con mayor porcentaje de cuota restante, reinicia la CLI oficial en la misma terminal y le pide que continúe desde una copia de la sesión. Cada cuenta se prueba una sola vez por ejecución. La CLI puede pedir confirmación y podrían perderse el texto sin enviar y los procesos en curso. Úsala solo si tu plan y tu organización permiten cambiar de cuenta.
+
 ## Herramientas compatibles
 
 | Herramienta | Cuotas | Varias cuentas | Tokens |

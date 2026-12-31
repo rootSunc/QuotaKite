@@ -272,6 +272,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(addItem)
 
         menu.addItem(.separator())
+        let terminal = NSMenuItem(title: L("Terminal Auto-Switch", "终端自动切换账户"), action: nil, keyEquivalent: "")
+        terminal.submenu = terminalMenu()
+        menu.addItem(terminal)
         let connected = ClaudePlugin.isInstalled
         add(menu, connected ? L("Disconnect Claude Code Live Data…", "断开 Claude Code 实时数据…") : L("Connect Claude Code Live Data…", "连接 Claude Code 实时数据…")) { [unowned self] in toggleClaudePlugin(connected) }
         if Bundle.main.bundleIdentifier != nil {
@@ -301,7 +304,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return menu
     }
 
-    /// 检测到的工具可以再加账户；没检测到的列在下面，由用户手动添加
+    private func terminalMenu() -> NSMenu {
+        let menu = NSMenu()
+        for (shell, profile) in [("Zsh", ".zshrc"), ("Bash", ".bashrc")] {
+            let integration = ShellIntegration(profile: Paths.home + "/" + profile)
+            let active = integration.installed
+            add(menu, active ? L("Remove \(shell) Integration…", "移除 \(shell) 集成…") : L("Install \(shell) Integration…", "安装 \(shell) 集成…")) { [unowned self] in
+                let action = active ? L("Remove", "移除") : L("Install", "安装")
+                let detail = active
+                    ? L("Remove the QuotaKite block from ~/\(profile). Open a new terminal afterward.", "从 ~/\(profile) 移除 QuotaKite 配置，重新打开终端后生效。")
+                    : L("Add claude and codex functions to ~/\(profile). Select the default account and at least one other account below, then open a new terminal.", "在 ~/\(profile) 中添加 claude 和 codex 函数。请在此菜单中勾选默认账户和至少一个其他账户，然后新开终端。")
+                guard alert(shell, detail, buttons: [action, L("Cancel", "取消")]) else { return }
+                do { try integration.setInstalled(!active) }
+                catch { alert(L("Couldn't Edit Shell Profile", "无法编辑 Shell 配置"), error.localizedDescription) }
+            }
+        }
+        for provider in [Provider.claude, .codex] {
+            menu.addItem(.separator())
+            menu.addItem(NSMenuItem.sectionHeader(title: provider.name + L(" · Select at least two", " · 至少选择两个账户")))
+            for account in scheduler.allAccounts where account.provider == provider {
+                let selected = scheduler.settings.terminalAccounts?.contains(account.key) == true
+                let title = scheduler.name(account) + (account.isCurrent ? L(" (default)", "（默认）") : "")
+                add(menu, title, checked: selected) { [unowned self] in
+                    var keys = scheduler.settings.terminalAccounts ?? []
+                    if selected { keys.remove(account.key) }
+                    else {
+                        guard alert(L("Allow Session Sharing?", "允许共享会话？"),
+                                    L("When quota runs out, \(provider.name) can automatically share conversation history, code and tool output between the selected accounts and continue in this project. Select only accounts authorized for the same data.",
+                                      "额度用完后，\(provider.name) 可在所选账户之间自动共享对话、代码和工具输出，并在同一项目中继续执行。请只选择获准访问相同数据的账户。"),
+                                    buttons: [L("Allow", "允许"), L("Cancel", "取消")]) else { return }
+                        keys.insert(account.key)
+                    }
+                    scheduler.settings.terminalAccounts = keys
+                }
+            }
+            add(menu, L("Add \(provider.name) Account…", "添加 \(provider.name) 账户…")) { [unowned self] in addAccount(provider) }
+        }
+        return menu
+    }
+
+    /// List detected tools first, then tools that can be added manually.
     private func makeAddMenu() -> NSMenu {
         let menu = NSMenu(), detected = Set(scheduler.allAccounts.map(\.provider))
         func entries(_ provider: Provider) {
@@ -346,6 +388,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             add(menu, L("Remove…", "移除…")) { [unowned self] in
                 guard alert(L("Remove This Account?", "移除这个账户？"), L("This only deletes the sign-in saved by QuotaKite. Sign-ins elsewhere aren't affected.", "只会删除 QuotaKite 保存的这份登录，不影响其他位置的登录。"), buttons: [L("Remove", "移除"), L("Cancel", "取消")]) else { return }
                 AccountSetup.remove(account)
+                scheduler.settings.terminalAccounts?.remove(key)
                 if KeyStore.owns(account) {
                     KeyStore.delete(account)
                     scheduler.settings.keys?.removeAll { $0.id == account.id && $0.provider == account.provider }

@@ -214,6 +214,7 @@ internal sealed class TrayApp : ApplicationContext
         FillAddMenu(Submenu(items, L("Add Tool or Account", "添加工具或账户")).DropDownItems);
         items.Add(new ToolStripSeparator());
 
+        TerminalMenu(Submenu(items, L("Terminal Auto-Switch", "终端自动切换账户")).DropDownItems);
         var connected = ClaudePlugin.IsInstalled;
         Add(items, connected ? L("Disconnect Claude Code Live Data…", "断开 Claude Code 实时数据…") : L("Connect Claude Code Live Data…", "连接 Claude Code 实时数据…"), () => TogglePlugin(connected));
         var startup = LoginItem.Enabled;
@@ -238,7 +239,52 @@ internal sealed class TrayApp : ApplicationContext
         return menu;
     }
 
-    /// 检测到的工具可以再加账户；没检测到的列在下面，由用户手动添加
+    private void TerminalMenu(ToolStripItemCollection items)
+    {
+        var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        foreach (var shell in new[] { "PowerShell", "WindowsPowerShell" })
+        {
+            var profile = Path.Combine(documents, shell, "Microsoft.PowerShell_profile.ps1");
+            var integration = new ShellIntegration(profile);
+            var active = integration.Installed;
+            var name = shell == "PowerShell" ? "PowerShell 7" : "Windows PowerShell";
+            Add(items, active ? L($"Remove {name} Integration…", $"移除 {name} 集成…") : L($"Install {name} Integration…", $"安装 {name} 集成…"), () =>
+            {
+                var detail = active
+                    ? L($"Remove the QuotaKite block from {profile}. Open a new terminal afterward.", $"从 {profile} 移除 QuotaKite 配置，重新打开终端后生效。")
+                    : L($"Add claude and codex functions to {profile}. Select the default account and at least one other account below, then open a new terminal.", $"在 {profile} 中添加 claude 和 codex 函数。请在此菜单中勾选默认账户和至少一个其他账户，然后新开终端。");
+                if (!Dialogs.Confirm(name, detail, active ? L("Remove", "移除") : L("Install", "安装"))) return;
+                try { integration.SetInstalled(!active, Path.Combine(AppContext.BaseDirectory, "QuotaKite.Terminal.exe")); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+                { Dialogs.Tell(L("Couldn't Edit Shell Profile", "无法编辑 Shell 配置"), e.Message); }
+            });
+        }
+        foreach (var provider in new[] { Provider.Claude, Provider.Codex })
+        {
+            items.Add(new ToolStripSeparator());
+            items.Add(new ToolStripMenuItem(provider.Name() + L(" · Select at least two", " · 至少选择两个账户")) { Enabled = false });
+            foreach (var account in scheduler.AllAccounts.Where(a => a.Provider == provider))
+            {
+                var selected = Settings.TerminalAccounts.Contains(account.Key);
+                var title = scheduler.Name(account) + (account.IsCurrent ? L(" (default)", "（默认）") : "");
+                Add(items, Plain(title), () =>
+                {
+                    if (selected) Settings.TerminalAccounts.Remove(account.Key);
+                    else
+                    {
+                        if (!Dialogs.Confirm(L("Allow Session Sharing?", "允许共享会话？"),
+                            L($"When quota runs out, {provider.Name()} can automatically share conversation history, code and tool output between the selected accounts and continue in this project. Select only accounts authorized for the same data.",
+                              $"额度用完后，{provider.Name()} 可在所选账户之间自动共享对话、代码和工具输出，并在同一项目中继续执行。请只选择获准访问相同数据的账户。"), L("Allow", "允许"))) return;
+                        Settings.TerminalAccounts.Add(account.Key);
+                    }
+                    scheduler.SaveSettings();
+                }, selected);
+            }
+            Add(items, L($"Add {provider.Name()} Account…", $"添加 {provider.Name()} 账户…"), () => AddAccount(provider));
+        }
+    }
+
+    /// List detected tools first, then tools that can be added manually.
     private void FillAddMenu(ToolStripItemCollection items)
     {
         void Entries(Provider provider)
@@ -302,6 +348,7 @@ internal sealed class TrayApp : ApplicationContext
         {
             if (!Dialogs.Confirm(L("Remove this account?", "移除这个账户？"), L("This only deletes the sign-in saved by QuotaKite. Sign-ins elsewhere aren't affected.", "只会删除 QuotaKite 保存的这份登录，不影响其他位置的登录。"), L("Remove", "移除"))) return;
             Settings.Cursor.RemoveAll(login => saved && login.Id == account.Id);
+            Settings.TerminalAccounts.Remove(account.Key);
             Settings.Keys.RemoveAll(entry => entry.Provider == account.Provider && entry.Id == account.Id);
             scheduler.SaveSettings();
             Task.Run(() => AccountSetup.Remove(account)).ContinueWith(_ => Post(() => scheduler.Refresh(Trigger.Timer)), TaskScheduler.Default);

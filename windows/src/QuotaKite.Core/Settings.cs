@@ -20,6 +20,8 @@ public sealed class Settings
     public bool LoginItemSet { get; set; }
     public Language Language { get; set; } = Language.En;
     public List<SavedKey> Keys { get; set; } = [];
+    /// Only explicitly selected accounts can send or receive session history.
+    public HashSet<string> TerminalAccounts { get; set; } = [];
     public bool CountsTokens { get; set; } = true;
     public bool ChecksForUpdates { get; set; } = true;
     public DateTimeOffset? LastUpdateCheck { get; set; }

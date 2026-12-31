@@ -24,6 +24,8 @@ struct Settings: Codable {
     var countsTokens: Bool?
     /// Accounts added by API key. The keys stay in Keychain.
     var keys: [SavedKey]?
+    /// Only explicitly selected accounts can send or receive session history.
+    var terminalAccounts: Set<String>?
 
     private static let path = Paths.support + "/settings.json"
     static func load() -> Settings {
