@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0 (2027-01-02)
+
+- Choose the account for new terminal sessions from the quota panel. Continue a running session on another approved account immediately or after the current turn, without changing the default.
+- Turn on automatic switching at quota limits for each tool in Settings. Choose the account with the most quota left or set a custom order. This experimental feature is off by default.
+- Added terminal switching for Claude Code, Codex, Cursor Agent, GitHub Copilot CLI and Antigravity CLI, plus OpenCode Go, Kimi Code and GLM through OpenCode.
+- Manage accounts, shell integrations and switching rules in a dedicated Settings window. Improved text contrast in the macOS quota and token panels.
+- Count Gemini tokens from the Antigravity desktop app and show Claude desktop usage under the correct account.
+- Fixed an extra monthly quota on weekly Grok and Cursor plans. Legacy Cursor plans still show monthly usage.
+- Added README translations in Traditional Chinese, French, German and Brazilian Portuguese.
+
 ## 0.6.0 (2026-12-26)
 
 - Expand a tool to see local reset times alongside countdowns. Hover over a reset time to see the full date and time down to the second.
