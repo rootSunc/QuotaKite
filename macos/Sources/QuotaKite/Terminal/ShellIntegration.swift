@@ -36,7 +36,8 @@ struct ShellIntegration {
         if parts.count == 1 && !text.contains(end) { return install ? text + block(binary: binary) : text }
         guard parts.count == 2, text.components(separatedBy: end).count == 2,
               let range = parts[1].range(of: end) else { throw CocoaError(.fileReadCorruptFile) }
-        return parts[0] + (install ? block(binary: binary) : "") + parts[1][range.upperBound...]
+        let suffix = String(parts[1][range.upperBound...])
+        return parts[0] + (install ? block(binary: binary) : "") + suffix
     }
 
     func setInstalled(_ install: Bool) throws {

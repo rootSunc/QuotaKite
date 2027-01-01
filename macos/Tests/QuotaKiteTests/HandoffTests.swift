@@ -225,6 +225,9 @@ final class HandoffTests: XCTestCase {
         let block = try ShellIntegration.edit(text, binary: binary, install: true)
         XCTAssertEqual(block, try ShellIntegration.edit(block, binary: binary, install: true))
         XCTAssertEqual(text, try ShellIntegration.edit(block, binary: binary, install: false))
+        let suffix = "\n# Personal settings\n"
+        XCTAssertEqual(block + suffix, try ShellIntegration.edit(block + suffix, binary: binary, install: true))
+        XCTAssertEqual(text + suffix, try ShellIntegration.edit(block + suffix, binary: binary, install: false))
         XCTAssertTrue(block.contains(AccountSetup.quote(binary)))
         XCTAssertThrowsError(try ShellIntegration.edit(block + block, binary: binary, install: false))
         for shell in ["/bin/zsh", "/bin/bash"] {

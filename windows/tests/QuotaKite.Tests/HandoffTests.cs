@@ -253,6 +253,9 @@ public sealed class HandoffTests
         var block = ShellIntegration.Edit(text, binary, true);
         Assert.Equal(block, ShellIntegration.Edit(block, binary, true));
         Assert.Equal(text, ShellIntegration.Edit(block, binary, false));
+        const string suffix = "\r\n# Personal settings\r\n";
+        Assert.Equal(block + suffix, ShellIntegration.Edit(block + suffix, binary, true));
+        Assert.Equal(text + suffix, ShellIntegration.Edit(block + suffix, binary, false));
         Assert.Contains("'C:/example user''s apps/QuotaKite.Terminal.exe'", block);
         Assert.Throws<InvalidDataException>(() => ShellIntegration.Edit(block + block, binary, false));
     }
