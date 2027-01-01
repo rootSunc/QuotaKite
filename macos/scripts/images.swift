@@ -12,9 +12,13 @@ let headlines: [(locale: String, title: String, subtitle: String)] = language ==
     ("zh", "各家 AI 额度，\n一眼看清。", "哪些工具快用完了？\n哪些还有余量，却快重置了？"),
 ] : [
     ("en", "Every AI quota,\nat a glance.", "See which tools are running low\nand when your limits reset."),
+    ("zh-TW", "AI 額度，\n一目瞭然。", "哪些工具快用完額度了？\n各項額度何時重設？"),
     ("ja", "AI の利用枠を\nひと目で。", "上限に近いツールも、リセットまでの\n残り時間もすぐにわかります。"),
     ("ko", "AI 사용 한도를\n한눈에.", "한도에 가까운 도구와 다음 초기화까지\n남은 시간을 확인하세요."),
     ("es", "Tus cuotas de IA,\nde un vistazo.", "Consulta cuánto te queda y cuándo\nse reinicia cada cuota."),
+    ("fr", "Vos quotas d’IA\nen un clin d’œil.", "Voyez ce qu’il vous reste et quand\nvos quotas se renouvellent."),
+    ("de", "Alle KI-Limits\nim Blick.", "Sieh, wie viel dir noch bleibt und\nwann deine Limits zurückgesetzt werden."),
+    ("pt-BR", "Suas cotas de IA\nem um só lugar.", "Veja quanto ainda pode usar e\nquando cada cota se renova."),
 ]
 
 func color(_ hex: Int, _ alpha: CGFloat = 1) -> NSColor {
@@ -206,10 +210,14 @@ for theme in ["light", "dark"] {
     func animate(locale: String, title: String, subtitle: String, video: Bool) throws {
         let messages = [
             "en": ["Compare accounts and see exactly\nwhen each limit resets.", "Hover over a day to see new and\ncached tokens by tool."],
+            "zh-TW": ["展開工具，比較各帳號的額度、\n重設時間和倒數計時。", "將游標移到長條上，查看當天\n各工具的新增和快取 Token 數。"],
             "zh": ["展开工具，对比各账户的额度、\n重置时刻和剩余时间。", "鼠标悬停在柱子上，查看当天\n各工具的新增和缓存 Token。"],
             "ja": ["アカウントごとに利用枠と\nリセット時刻を比較できます。", "棒にカーソルを合わせると、その日の\n新規・キャッシュ分を確認できます。"],
             "ko": ["계정별 한도와 초기화 시각,\n남은 시간을 비교하세요.", "막대에 마우스를 올려 그날의 신규 및\n캐시 토큰 수를 도구별로 확인하세요."],
-            "es": ["Compara tus cuentas y consulta\ncuándo se reinicia cada cuota.", "Pasa el cursor por una barra para ver\nlos tokens nuevos y en caché del día."]
+            "es": ["Compara tus cuentas y consulta\ncuándo se reinicia cada cuota.", "Pasa el cursor por una barra para ver\nlos tokens nuevos y en caché del día."],
+            "fr": ["Comparez les comptes et les heures\nde renouvellement des quotas.", "Survolez une barre pour voir les tokens\nnouveaux et en cache par outil."],
+            "de": ["Vergleiche Konten und sieh, wann\njedes Limit zurückgesetzt wird.", "Zeige auf einen Balken, um neue und\ngecachte Tokens pro Tool zu sehen."],
+            "pt-BR": ["Compare as contas e veja quando\ncada cota se renova.", "Passe o cursor sobre uma barra para ver\nos tokens novos e em cache por ferramenta."],
         ]
         let captions = [subtitle] + messages[locale]!
         let expanded = try load("\(input)/panel-expanded-\(theme).png")

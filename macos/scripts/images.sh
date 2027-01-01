@@ -17,7 +17,7 @@ done
 
 [[ $1 == --demos ]] || exit 0
 mkdir -p dist
-for locale in en zh ja ko es; do
+for locale in en zh zh-TW ja ko es fr de pt-BR; do
     language=en
     if [[ $locale == zh ]]; then language=zh; fi
     for theme in light dark; do
