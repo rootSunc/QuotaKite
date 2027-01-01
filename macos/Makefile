@@ -10,7 +10,7 @@ dmg:     ## Build the universal installer, macos/dist/QuotaKite.dmg
 	scripts/build.sh dmg
 
 install: build ## Build, then copy to /Applications (quit QuotaKite first)
-	ditto dist/QuotaKite.app /Applications/QuotaKite.app
+	scripts/install.sh
 
 images: icon  ## Regenerate static README images and social previews
 	scripts/images.sh
