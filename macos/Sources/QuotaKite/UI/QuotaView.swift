@@ -23,6 +23,22 @@ final class QuotaView: PanelView, NSViewToolTipOwner {
     var onAdd: (NSView, NSPoint) -> Void = { _, _ in }
     private var addButton: NSRect? { sections.isEmpty && isLoaded ? NSRect(x: Self.margin, y: Self.header + 28, width: 160, height: 24) : nil }
     var onRefresh: () -> Void = {}
+    var onSwitch: (Account) -> Void = { _ in }
+    var liveOptions: [LiveSession.Option] = []
+    var onContinue: ([LiveSession.Option], NSView, NSPoint) -> Void = { _, _, _ in }
+    private struct SwitchTarget: Equatable {
+        let frame: NSRect
+        let account: Account
+        let name: String
+        let options: [LiveSession.Option]
+
+        var label: String {
+            if options.count > 1 { return L("Choose a session to continue as \(name)", "选择要用 \(name) 接续的会话") }
+            if let option = options.first { return "\(option.label) · \(name)" }
+            return L("Use \(name) for new \(account.provider.rawValue) sessions", "新启动的 \(account.provider.rawValue) 会话使用 \(name)")
+        }
+    }
+    private var switchTargets: [SwitchTarget] = []
     var onResize: () -> Void = {}
     private var refreshButton: NSRect { menuButton.offsetBy(dx: -28, dy: 0) }
     private var tokensButton: NSRect { refreshButton.offsetBy(dx: -26, dy: 0) }
@@ -54,6 +70,7 @@ final class QuotaView: PanelView, NSViewToolTipOwner {
         let left = Self.margin, right = Self.width - Self.margin, sections = sections
         let now = Date()
         var targets: [ResetTarget] = []
+        var switches: [SwitchTarget] = []
         let logo = NSRect(x: left - 2, y: 13, width: 20, height: 20)
         NSImage.quotaKiteLogo?.draw(in: logo, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         let titleX = NSImage.quotaKiteLogo == nil ? left : logo.maxX + 2
@@ -88,7 +105,25 @@ final class QuotaView: PanelView, NSViewToolTipOwner {
                     NSColor.systemGreen.setFill()
                     NSBezierPath(ovalIn: NSRect(x: left + Self.indent, y: y + 5.5, width: 5, height: 5)).fill()
                 }
-                status(row, from: left + Self.indent + (row.account.isCurrent ? 9 : 0), to: right, y: y + 1)
+                var edge = right
+                func action(_ label: String, width: CGFloat, options: [LiveSession.Option] = []) {
+                    let frame = NSRect(x: edge - width, y: y - 2, width: width, height: 21)
+                    let accent = options.first?.cancel == true && options.count == 1 ? NSColor.systemOrange : .controlAccentColor
+                    accent.withAlphaComponent(0.13).setFill()
+                    NSBezierPath(roundedRect: frame.insetBy(dx: 1, dy: 1.5), xRadius: 5, yRadius: 5).fill()
+                    let size = (label as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 10.5, weight: .semibold)])
+                    text(label, round(frame.midX - size.width / 2), y + 1.5, 10.5, .semibold, readable(accent))
+                    switches.append(SwitchTarget(frame: frame, account: row.account, name: row.name, options: options))
+                    edge = frame.minX - 4
+                }
+                if row.account.isTerminalAccount {
+                    if !row.account.isCurrent { action(L("Switch", "切换"), width: 50) }
+                    let options = liveOptions.filter { $0.destination == row.account.key }
+                    if let first = options.first {
+                        action(options.count == 1 ? first.title : L("Sessions…", "选择会话…"), width: 72, options: options)
+                    }
+                }
+                status(row, from: left + Self.indent + (row.account.isCurrent ? 9 : 0), to: edge, y: y + 1)
                 y += Self.accountLine
                 let windows = row.reading?.windows ?? []
                 if windows.isEmpty {
@@ -106,7 +141,9 @@ final class QuotaView: PanelView, NSViewToolTipOwner {
                 }
             }
         }
-        if targets != resetTargets {
+        if targets != resetTargets || switches != switchTargets {
+            switchTargets = switches
+            window?.invalidateCursorRects(for: self)
             resetTargets = targets
             updateToolTips()
         }
@@ -174,11 +211,15 @@ final class QuotaView: PanelView, NSViewToolTipOwner {
     /// Plan and account on the left, last update or error on the right.
     private func status(_ row: Row, from x: CGFloat, to right: CGFloat, y: CGFloat) {
         var used: CGFloat = 0
-        if let reading = row.reading {
+        let compact = right - x < 190
+        if let reading = row.reading, !compact {
             let note = row.isStale ? ago(reading.at) + (row.error.map { L(", ", "，") + $0.text } ?? L(", may be outdated", "，可能已变")) : ago(reading.at)
-            used = text(note, right, y, 10.5, .regular, row.isStale ? .systemOrange : detailLabel, alignRight: true, max: 170)
+            used = text(note, right, y, 10.5, .regular, row.isStale ? .systemOrange : detailLabel, alignRight: true, max: min(170, right - x - 124))
         }
-        text([row.reading?.plan, row.name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "), x, y, 11, .regular, secondaryLabel, max: right - x - used - 8)
+        let live = liveOptions.contains { $0.session.source == row.account.key }
+        let prefix = live ? L("In session", "会话中") : row.reading?.plan
+        let label = [prefix, row.name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        text(label, x, y, 11, .regular, compact && row.isStale ? .systemOrange : secondaryLabel, max: right - x - used - 8)
     }
 
     private func draw(_ window: Window, _ row: Row, _ y: CGFloat, _ right: CGFloat, _ time: String?, _ now: Date) {
@@ -219,6 +260,7 @@ final class QuotaView: PanelView, NSViewToolTipOwner {
         tooltipWindows.removeAll(keepingCapacity: true)
         guard window != nil else { return }
         if showsTokens { addToolTip(tokensButton, owner: self, userData: nil) }
+        for target in switchTargets { addToolTip(target.frame, owner: self, userData: nil) }
         for target in resetTargets {
             let tag = addToolTip(target.frame, owner: self, userData: nil)
             tooltipWindows[tag] = target.window
@@ -227,12 +269,14 @@ final class QuotaView: PanelView, NSViewToolTipOwner {
 
     func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
         if let window = tooltipWindows[tag] { return window.resetDetail(Date()) ?? "" }
+        if let target = switchTargets.first(where: { $0.frame.contains(point) }) { return target.label }
         return showsTokens ? tokensLabel : ""
     }
 
     override func resetCursorRects() {
         super.resetCursorRects()
         if showsTokens { addCursorRect(tokensButton, cursor: .pointingHand) }
+        for target in switchTargets { addCursorRect(target.frame, cursor: .pointingHand) }
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -241,8 +285,15 @@ final class QuotaView: PanelView, NSViewToolTipOwner {
         else if refreshButton.contains(point) { onRefresh() }
         else if let addButton, addButton.contains(point) { onAdd(self, NSPoint(x: addButton.minX, y: addButton.maxY)) }
         else if showsTokens, tokensButton.contains(point) { onTokens() }
+        else if let target = switchTargets.first(where: { $0.frame.contains(point) }) { perform(target) }
         else if let section = sections.first(where: { point.y >= $0.y && point.y < $0.y + Self.product }) { toggle(section.provider) }
     }
+    private func perform(_ target: SwitchTarget) {
+        guard expanded.contains(target.account.provider), rows.contains(where: { $0.account == target.account }) else { return }
+        if target.options.isEmpty { onSwitch(target.account) }
+        else { onContinue(target.options, self, NSPoint(x: target.frame.minX, y: target.frame.maxY)) }
+    }
+
     private func toggle(_ provider: Provider) {
         if expanded.remove(provider) == nil { expanded.insert(provider) }
         onResize()
@@ -254,7 +305,10 @@ final class QuotaView: PanelView, NSViewToolTipOwner {
         let refresh = button(L("Refresh", "刷新"), refreshButton) { [weak self] in self?.onRefresh() }
         let tokens = showsTokens ? [button(tokensLabel, tokensButton) { [weak self] in self?.onTokens() }] : []
         let add = addButton.map { frame in [button(L("Add a tool", "手动添加"), frame) { [weak self] in if let self { onAdd(self, NSPoint(x: frame.minX, y: frame.maxY)) } }] } ?? []
-        return tokens + [refresh, accessibilityMenuButton()] + add + sections.map { section in
+        let switches = switchTargets.map { target in
+            button(target.label, target.frame) { [weak self] in self?.perform(target) }
+        }
+        let products = sections.map { section in
             let open = expanded.contains(section.provider)
             let element = button(section.provider.name + (open ? L(", expanded", "，已展开") : L(", collapsed", "，已折叠")), NSRect(x: 0, y: section.y, width: bounds.width, height: section.height)) { [weak self] in self?.toggle(section.provider) }
             element.setAccessibilityValue(section.rows.map { row in
@@ -267,5 +321,6 @@ final class QuotaView: PanelView, NSViewToolTipOwner {
             }.joined(separator: "；"))
             return element
         }
+        return tokens + [refresh, accessibilityMenuButton()] + add + products + switches
     }
 }

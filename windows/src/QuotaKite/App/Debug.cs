@@ -35,7 +35,7 @@ internal static class Debug
     private static List<Row> Demo(DateTimeOffset now)
     {
         Row Make(Provider provider, string name, string? plan, (Kind, double?, double, string?)[] windows, bool current = true, double minutes = 1) =>
-            new(new(provider, name, name, null, current), name, current, new(windows.Select(w => new Window(w.Item1, w.Item2, now.AddHours(w.Item3), w.Item4, w.Item2 == null ? 50 : null)).ToArray(), now.AddMinutes(-minutes), plan));
+            new(new(provider, name, name, current ? null : "C:/sample", current), name, current, new(windows.Select(w => new Window(w.Item1, w.Item2, now.AddHours(w.Item3), w.Item4, w.Item2 == null ? 50 : null)).ToArray(), now.AddMinutes(-minutes), plan));
         return
         [
             Make(Provider.Claude, "work@example.com", "Team", [(Kind.FiveHour, 48, 2.4, null), (Kind.Weekly, 65, 73, null)], minutes: 0),
@@ -86,6 +86,8 @@ internal static class Debug
             foreach (var open in new[] { false, true })
             {
                 var view = new PanelView { Rows = rows, ShowsTokens = true, TokensToday = tokens.Stats.Today(now) };
+                var session = new LiveSession(Guid.NewGuid(), Provider.Claude, rows[0].Account.Key, "Sample", 1234, true);
+                view.LiveOptions = [new(session, rows[1].Account.Key, false)];
                 if (open) view.Expanded.UnionWith(ProviderInfo.All);
                 Save(view.Height, Path.Combine(folder, $"{(open ? "panel-expanded" : "panel")}-{name}.png"), graphics => view.Draw(graphics, theme, 2, now));
             }
@@ -94,6 +96,17 @@ internal static class Debug
             tokens.Hover(new PointF(322, 120));
             Save(tokens.Height(now), Path.Combine(folder, $"tokens-hover-{name}.png"), graphics => tokens.Draw(graphics, theme, 2, now));
             tokens.Hover(null);
+            var settings = new Settings { TerminalAccounts = rows.Where(r => r.Account.Provider == Provider.Claude).Select(r => r.Account.Key).ToHashSet() };
+            settings.UpdateSwitching(Provider.Claude, rule => rule.Enabled = true);
+            settings.SetCustomOrder(true, Provider.Claude, rows.Select(r => r.Account));
+            var page = new SettingsPage(settings, rows.Select(r => r.Account).ToArray(), true,
+                [("PowerShell 7", true), ("Windows PowerShell", false)], false);
+            var preview = new SettingsView();
+            foreach (var tab in SettingsView.Tabs)
+            {
+                preview.Display(tab, page.Rows(tab).ToArray());
+                Save(preview.Height, Path.Combine(folder, $"settings-{tab.ToString().ToLowerInvariant()}-{name}.png"), graphics => preview.Draw(graphics, theme, 2));
+            }
             var empty = new PanelView { ShowsTokens = true };
             Save(empty.Height, Path.Combine(folder, $"empty-{name}.png"), graphics => empty.Draw(graphics, theme, 2, now));
             foreach (var size in new[] { 16, 32 })

@@ -69,13 +69,33 @@ Both apps bundle the same [provider icons](shared/ProviderIcons/) and [Claude Co
 
 </details>
 
-## Continue a terminal session on another account
+## Switch accounts in the terminal
 
-1. Open **••• → Terminal Auto-Switch** and install the integration for Zsh or Bash on macOS, or PowerShell on Windows (native `.exe` clients).
-2. For each tool, select the default account and at least one other account authorized to receive the same code, conversation and tool output.
-3. Open a new terminal and run `claude` or `codex` as usual. Use the same menu to remove the integration.
+Open **••• → Settings → Integrations** and install the integration for Zsh or Bash on macOS, or PowerShell on Windows (native `.exe` clients).
 
-This experimental option is off by default. When a turn fails at the quota limit, QuotaKite picks the eligible account with the most headroom, restarts the official CLI in the same terminal and asks it to continue from a copy of the session. Each account is tried once per launch. The CLI may ask for confirmation. Unsaved input and running processes may be lost. Use only where your plan and organization permit account switching.
+If you installed an earlier integration, click **Update** and open a new terminal. In the quota panel expand a tool and click **Switch** next to the account to use for new sessions. Running sessions and desktop apps stay unchanged. Choose **Settings → Accounts → Use CLI Default** to reset.
+
+Manual switching works with `claude`, `codex`, `cursor-agent` (also `agent` when it points to Cursor), `copilot` (accounts in `gh`) and `agy`. For Cursor Agent, also click **Connect** under **Integrations** so CLI versions that require user hooks can report failed turns.
+
+For OpenCode, add API keys for the same service in QuotaKite and click **Switch** to select the first key. Run `opencode -m provider/model` using a model available on your plan. Only use trusted CLI installations, plugins and projects. The selected CLI receives credentials in its process environment.
+
+OpenCode Go (`opencode-go`) · Kimi Code (`kimi-code-plan-cn`, `kimi-for-coding`) · GLM (`zai-coding-plan`, `zhipuai-coding-plan`)
+
+### Continue a running session
+
+In **Settings → Switching**, select the default account and at least one other account for each tool. Only select accounts authorized to receive the same code, conversation and tool output.
+
+Launch the tool through the integration after selecting accounts. Once you send a prompt, click **Continue** beside the destination account in the quota panel. **After turn** queues the switch until the current turn ends. You can cancel while waiting. If several sessions are eligible, choose one by project and process ID.
+
+QuotaKite restarts the CLI in the same terminal. Claude Code and Codex fork the conversation. Cursor Agent, Copilot and OpenCode resume the session by ID. Antigravity starts a new conversation and asks the agent to read the previous transcript. You may need to approve access. Unsent input and background processes may be lost. The default account stays the same.
+
+### Automatically continue a session on another account
+
+In **Settings → Switching**, select the default account and at least one other account for a tool. Turn on **Auto-switch at quota limit** for that tool and start it in a new terminal. OpenCode Go, Kimi Code and GLM have separate switches.
+
+Under **Switch order**, **Most quota left** picks the eligible account with the highest percentage remaining. Choose **Custom order** and use the arrows to set priority from top to bottom. New sessions still start with the default account. QuotaKite skips accounts already used during this launch and accounts with unknown or exhausted quota.
+
+This experimental feature is off by default. Upgrades keep your previous switch setting for each tool. Turning it off keeps the selected accounts, their order and manual continuation. If the limit cannot be confirmed or no account qualifies, the session stays open. Use only where your plan and organization permit account switching.
 
 ## Supported tools
 

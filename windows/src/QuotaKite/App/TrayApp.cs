@@ -11,6 +11,8 @@ internal sealed class TrayApp : ApplicationContext
     private readonly NotifyIcon icon = new();
     private readonly System.Windows.Forms.Timer updateTimer = new();
     private PanelForm? panel;
+    private SettingsForm? settingsForm;
+    private bool pluginBusy;
     private DateTime panelClosed;
     private TrayStatus? shown;
     private UpdateChecker.Release? update;
@@ -23,6 +25,10 @@ internal sealed class TrayApp : ApplicationContext
         _ = invoker.Handle;
         scheduler = new(Post);
         scheduler.Changed += () => { UpdateIcon(); UpdatePanel(); };
+        scheduler.AccountsChanged += () =>
+        {
+            if (settingsForm?.CurrentTab is SettingsTab.Accounts or SettingsTab.Terminal) RefreshSettings();
+        };
         scheduler.Activity += UpdatePanel;
         icon.MouseUp += IconClicked;
         UpdateIcon();
@@ -46,11 +52,11 @@ internal sealed class TrayApp : ApplicationContext
     private void Post(Action action)
     {
         try { invoker.BeginInvoke(action); }
-        catch (InvalidOperationException) { }   // 正在退出
+        catch (InvalidOperationException) { }   // The app is quitting.
     }
 
-    private void PreferenceChanged(object sender, UserPreferenceChangedEventArgs e) { if (e.Category == UserPreferenceCategory.General) Post(() => { shown = null; UpdateIcon(); panel?.Invalidate(); }); }
-    private void PowerChanged(object sender, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Task.Delay(5000).ContinueWith(_ => Post(() => scheduler.Refresh(Trigger.Timer)), TaskScheduler.Default); }   // 等网络恢复
+    private void PreferenceChanged(object sender, UserPreferenceChangedEventArgs e) { if (e.Category == UserPreferenceCategory.General) Post(() => { shown = null; UpdateIcon(); panel?.Invalidate(); settingsForm?.Invalidate(); }); }
+    private void PowerChanged(object sender, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Task.Delay(5000).ContinueWith(_ => Post(() => scheduler.Refresh(Trigger.Timer)), TaskScheduler.Default); }   // Allow the network to recover.
 
     protected override void Dispose(bool disposing)
     {
@@ -59,6 +65,7 @@ internal sealed class TrayApp : ApplicationContext
             SystemEvents.UserPreferenceChanged -= PreferenceChanged;
             SystemEvents.PowerModeChanged -= PowerChanged;
             panel?.Close();
+            settingsForm?.Close();
             icon.Visible = false;
             icon.Dispose();
             updateTimer.Dispose();
@@ -150,19 +157,39 @@ internal sealed class TrayApp : ApplicationContext
             var menu = NewMenu();
             FillAddMenu(menu.Items);
             ShowMenu(menu, control, point);
-        });
+        }, SwitchAccount, ContinueSession);
         panel.FormClosed += (_, _) => { panel = null; panelClosed = DateTime.UtcNow; };
         UpdatePanel();
         panel.Show();
-        UpdatePanel();   // 显示后才知道所在屏幕的缩放比例
+        UpdatePanel();   // The screen scale is known after the first show.
         panel.Activate();
         Native.SetForegroundWindow(panel.Handle);
         scheduler.Refresh(Trigger.Open);
     }
 
+    private void ContinueSession(List<LiveSession.Option> options, Control control, Point point)
+    {
+        void Perform(LiveSession.Option option)
+        {
+            if (!new LiveSession.Directory().Perform(option))
+                Dialogs.Tell(L("Session Unavailable", "会话不可用"),
+                    L("The turn may have changed. Reopen the quota panel and try again.", "当前轮次可能已改变，请重新打开额度面板再试。"));
+            panel?.RefreshSessions();
+        }
+        if (options.Count == 1) { Perform(options[0]); return; }
+        var menu = NewMenu();
+        foreach (var option in options)
+        {
+            var source = scheduler.AllAccounts.FirstOrDefault(a => a.Key == option.Session.Source);
+            var name = source == null ? "" : scheduler.Name(source);
+            Add(menu.Items, name + " · " + option.Label, () => Perform(option));
+        }
+        ShowMenu(menu, control, point);
+    }
+
     private void OpenTokens() { OpenPanel(); panel?.Switch(toTokens: true); }
 
-    /// 菜单打开期间面板不关闭
+    /// Keep the tray popup open while a menu has focus.
     private void ShowMenu(ContextMenuStrip menu, Control control, Point point)
     {
         if (panel is { } open)
@@ -205,84 +232,202 @@ internal sealed class TrayApp : ApplicationContext
         if (tokens.IsEnabled) Add(items, L("Token Usage", "Token 用量"), OpenTokens);
         items.Add(new ToolStripSeparator());
 
-        var accounts = Submenu(items, L("Accounts", "账户"));
-        foreach (var account in scheduler.AllAccounts)
-        {
-            var name = scheduler.Name(account);
-            AccountMenu(Submenu(accounts.DropDownItems, Plain(account.Provider.Name() + (name == "" ? "" : " · " + name))).DropDownItems, account);
-        }
-        accounts.Enabled = accounts.HasDropDownItems;
         FillAddMenu(Submenu(items, L("Add Tool or Account", "添加工具或账户")).DropDownItems);
         items.Add(new ToolStripSeparator());
 
-        TerminalMenu(Submenu(items, L("Terminal Auto-Switch", "终端自动切换账户")).DropDownItems);
-        var connected = ClaudePlugin.IsInstalled;
-        Add(items, connected ? L("Disconnect Claude Code Live Data…", "断开 Claude Code 实时数据…") : L("Connect Claude Code Live Data…", "连接 Claude Code 实时数据…"), () => TogglePlugin(connected));
-        var startup = LoginItem.Enabled;
-        Add(items, L("Launch at Login", "登录时启动"), () => LoginItem.Enabled = !startup, startup);
-        Add(items, L("Count Token Usage", "统计 Token 用量"), () =>
-        {
-            Settings.CountsTokens = !Settings.CountsTokens;
-            Settings.Save();
-            if (Settings.CountsTokens) tokens.Start(); else tokens.Stop();
-            UpdatePanel();
-        }, Settings.CountsTokens);
-        Add(items, L("Check for Updates Automatically", "自动检查更新"), () =>
-        {
-            Settings.ChecksForUpdates = !Settings.ChecksForUpdates;
-            Settings.Save();
-            CheckForUpdate();
-        }, Settings.ChecksForUpdates);
-        var languages = Submenu(items, "Language / 语言");
-        foreach (var language in Enum.GetValues<Language>()) Add(languages.DropDownItems, QuotaKite.Text.Name(language), () => SetLanguage(language), language == QuotaKite.Text.Current);
-        items.Add(new ToolStripSeparator());
+        Add(items, L("Settings…", "设置…"), OpenSettings);
         Add(items, L("Quit QuotaKite", "退出 QuotaKite"), ExitThread);
         return menu;
     }
 
-    private void TerminalMenu(ToolStripItemCollection items)
+    // Settings
+
+    private static readonly Dictionary<string, string> Profiles = new()
     {
-        var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        foreach (var shell in new[] { "PowerShell", "WindowsPowerShell" })
+        ["PowerShell 7"] = "PowerShell",
+        ["Windows PowerShell"] = "WindowsPowerShell",
+    };
+
+    private static string Profile(string name) => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+        Profiles[name], "Microsoft.PowerShell_profile.ps1");
+
+    private void OpenSettings()
+    {
+        panel?.Close();
+        if (settingsForm == null)
         {
-            var profile = Path.Combine(documents, shell, "Microsoft.PowerShell_profile.ps1");
-            var integration = new ShellIntegration(profile);
-            var active = integration.Installed;
-            var name = shell == "PowerShell" ? "PowerShell 7" : "Windows PowerShell";
-            Add(items, active ? L($"Remove {name} Integration…", $"移除 {name} 集成…") : L($"Install {name} Integration…", $"安装 {name} 集成…"), () =>
-            {
-                var detail = active
-                    ? L($"Remove the QuotaKite block from {profile}. Open a new terminal afterward.", $"从 {profile} 移除 QuotaKite 配置，重新打开终端后生效。")
-                    : L($"Add claude and codex functions to {profile}. Select the default account and at least one other account below, then open a new terminal.", $"在 {profile} 中添加 claude 和 codex 函数。请在此菜单中勾选默认账户和至少一个其他账户，然后新开终端。");
-                if (!Dialogs.Confirm(name, detail, active ? L("Remove", "移除") : L("Install", "安装"))) return;
-                try { integration.SetInstalled(!active, Path.Combine(AppContext.BaseDirectory, "QuotaKite.Terminal.exe")); }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
-                { Dialogs.Tell(L("Couldn't Edit Shell Profile", "无法编辑 Shell 配置"), e.Message); }
-            });
+            settingsForm = new SettingsForm(tab => RefreshSettings(tab), PerformSetting);
+            settingsForm.FormClosed += (_, _) => settingsForm = null;
+            settingsForm.Activated += (_, _) => RefreshSettings();
+            RefreshSettings();
+            settingsForm.Show();
         }
-        foreach (var provider in new[] { Provider.Claude, Provider.Codex })
+        settingsForm.Activate();
+        Native.SetForegroundWindow(settingsForm.Handle);
+    }
+
+    private void RefreshSettings(SettingsTab? target = null)
+    {
+        if (settingsForm == null) return;
+        var tab = target ?? settingsForm.CurrentTab;
+        var shells = tab is SettingsTab.Terminal or SettingsTab.Integrations
+            ? Profiles.Keys.Select(name => (name, new ShellIntegration(Profile(name)).Installed)).ToArray() : [];
+        var outdated = Profiles.Keys.Where(name => tab == SettingsTab.Integrations && new ShellIntegration(Profile(name)).NeedsUpdate).ToHashSet();
+        var page = new SettingsPage(Settings, scheduler.AllAccounts.ToList(), tab == SettingsTab.General && LoginItem.Enabled,
+            shells, tab == SettingsTab.Integrations && ClaudePlugin.IsInstalled, pluginBusy, outdated,
+            (tab is SettingsTab.Terminal or SettingsTab.Integrations) && CursorHooks.Current.Installed);
+        settingsForm.Display(tab, page.Rows(tab).ToArray());
+    }
+
+    private void PerformSetting(SettingsRow row, Point point)
+    {
+        if (settingsForm == null) return;
+        switch (row.Action)
         {
-            items.Add(new ToolStripSeparator());
-            items.Add(new ToolStripMenuItem(provider.Name() + L(" · Select at least two", " · 至少选择两个账户")) { Enabled = false });
-            foreach (var account in scheduler.AllAccounts.Where(a => a.Provider == provider && !a.IsDesktop))
-            {
-                var selected = Settings.TerminalAccounts.Contains(account.Key);
-                var title = scheduler.Name(account) + (account.IsCurrent ? L(" (default)", "（默认）") : "");
-                Add(items, Plain(title), () =>
+            case SettingsAction.Language or SettingsAction.Add or SettingsAction.Account:
+                var menu = NewMenu();
+                if (row.Action == SettingsAction.Language)
                 {
-                    if (selected) Settings.TerminalAccounts.Remove(account.Key);
-                    else
+                    foreach (var language in Enum.GetValues<Language>())
+                        Add(menu.Items, Text.Name(language), () => SetLanguage(language), language == Text.Current);
+                }
+                else if (row.Action == SettingsAction.Add) FillAddMenu(menu.Items);
+                else AccountMenu(menu.Items, row.Account!);
+                menu.Show(settingsForm, point);
+                return;
+            case SettingsAction.Login:
+                try { LoginItem.Enabled = !LoginItem.Enabled; }
+                catch (Exception e) when (e is UnauthorizedAccessException or IOException or System.Security.SecurityException)
+                { Dialogs.Tell(L("Couldn't Change Login Item", "无法更改登录项"), e.Message); }
+                break;
+            case SettingsAction.Tokens:
+                Settings.CountsTokens = !Settings.CountsTokens;
+                Settings.Save();
+                if (Settings.CountsTokens) tokens.Start(); else tokens.Stop();
+                UpdatePanel();
+                break;
+            case SettingsAction.Updates:
+                Settings.ChecksForUpdates = !Settings.ChecksForUpdates;
+                Settings.Save();
+                CheckForUpdate();
+                break;
+            case SettingsAction.ResetTerminal:
+                Settings.TerminalDefaults.Remove(row.Provider!.Value);
+                scheduler.SaveSettings();
+                break;
+            case SettingsAction.AutoSwitch:
+                Settings.UpdateSwitching(row.Provider!.Value, rule => rule.Enabled = !rule.Enabled);
+                Settings.Save();
+                break;
+            case SettingsAction.SwitchOrder:
+                var tool = row.Provider!.Value;
+                var order = NewMenu();
+                foreach (var custom in new[] { false, true })
+                    Add(order.Items, SettingsPage.OrderTitle(custom), () =>
                     {
-                        if (!Dialogs.Confirm(L("Allow Session Sharing?", "允许共享会话？"),
-                            L($"When quota runs out, {provider.Name()} can automatically share conversation history, code and tool output between the selected accounts and continue in this project. Select only accounts authorized for the same data.",
-                              $"额度用完后，{provider.Name()} 可在所选账户之间自动共享对话、代码和工具输出，并在同一项目中继续执行。请只选择获准访问相同数据的账户。"), L("Allow", "允许"))) return;
-                        Settings.TerminalAccounts.Add(account.Key);
-                    }
-                    scheduler.SaveSettings();
-                }, selected);
-            }
-            Add(items, L($"Add {provider.Name()} Account…", $"添加 {provider.Name()} 账户…"), () => AddAccount(provider));
+                        Settings.SetCustomOrder(custom, tool, scheduler.AllAccounts);
+                        Settings.Save();
+                    }, Settings.Switching(tool).Custom == custom);
+                order.Show(settingsForm, point);
+                return;
+            case SettingsAction.MoveUp or SettingsAction.MoveDown:
+                Settings.Move(row.Account!, row.Action == SettingsAction.MoveUp ? -1 : 1, scheduler.AllAccounts);
+                Settings.Save();
+                break;
+            case SettingsAction.Integrations: RefreshSettings(SettingsTab.Integrations); return;
+            case SettingsAction.AddAccount:
+                var provider = row.Provider!.Value;
+                if (!provider.UsesOpenCode()) { AddAccount(provider); break; }
+                var keys = NewMenu();
+                foreach (var (name, host) in provider.KeyHosts()) Add(keys.Items, name + "…", () => AddKey(provider, name, host));
+                keys.Show(settingsForm, point);
+                return;
+            case SettingsAction.Share: ToggleSharing(row.Account!); break;
+            case SettingsAction.Shell: ToggleShell(row.Title); break;
+            case SettingsAction.CursorHooks:
+                var hooks = CursorHooks.Current;
+                var connected = hooks.Installed;
+                var detail = connected
+                    ? L("Remove QuotaKite commands from ~/.cursor/hooks.json.", "从 ~/.cursor/hooks.json 移除 QuotaKite 命令。")
+                    : L("Add commands to ~/.cursor/hooks.json for session switching. QuotaKite only tracks Cursor sessions started through the shell integration.",
+                        "在 ~/.cursor/hooks.json 添加会话切换命令。QuotaKite 只跟踪通过终端集成启动的 Cursor 会话。");
+                if (!Dialogs.Confirm("Cursor Agent", detail, connected ? L("Disconnect", "断开") : L("Connect", "连接"))) return;
+                try { hooks.SetInstalled(!connected); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+                { Dialogs.Tell(L("Couldn't Edit Cursor Hooks", "无法编辑 Cursor 钩子"), e.Message); }
+                break;
+            case SettingsAction.Plugin: if (!pluginBusy) TogglePlugin(ClaudePlugin.IsInstalled); break;
         }
+        RefreshSettings();
+    }
+
+    private static bool HasShellIntegration(Provider provider = Provider.Claude) => Profiles.Keys.Any(name =>
+    {
+        var integration = new ShellIntegration(Profile(name));
+        return integration.Installed && (provider is Provider.Claude or Provider.Codex || !integration.NeedsUpdate);
+    });
+
+    private void SwitchAccount(Account account)
+    {
+        if (!account.IsTerminalAccount || Settings.IsActive(account) ||
+            !scheduler.AllAccounts.Any(a => a.Key == account.Key && a.Home == account.Home && !a.IsDesktop)) return;
+        if ((!account.Provider.UsesHome() || account.Home != null) && !HasShellIntegration(account.Provider))
+        {
+            panel?.Close();
+            if (Dialogs.Confirm(L("Set Up Terminal Switching", "设置终端账户切换"),
+                L("Install or update the integration for your shell and open a new terminal. Then choose the account again.",
+                  "请先为使用的 Shell 安装或更新集成，新开终端后再选择账户。"), L("Open Integrations", "打开工具集成")))
+            {
+                OpenSettings();
+                RefreshSettings(SettingsTab.Integrations);
+            }
+            return;
+        }
+        Settings.SelectTerminalAccount(account);
+        scheduler.SaveSettings();
+        RefreshSettings();
+    }
+
+    private void ToggleShell(string name)
+    {
+        var profile = Profile(name);
+        var integration = new ShellIntegration(profile);
+        var update = integration.NeedsUpdate;
+        var active = integration.Installed && !update;
+        var detail = active
+            ? L($"Remove the QuotaKite block from {profile}. Removing the last integration resets terminal account choices. Open a new terminal afterward.", $"从 {profile} 移除 QuotaKite 配置，重新打开终端后生效。移除最后一个集成会恢复终端默认账户。")
+            : L($"Set up {string.Join(", ", TerminalAgent.Commands)} in {profile}. Open a new terminal afterward. Auto-Switch is optional.",
+                $"在 {profile} 中配置 {string.Join("、", TerminalAgent.Commands)}。完成后新开终端，无需开启自动切换。");
+        if (!Dialogs.Confirm(name, detail, update ? L("Update", "更新") : active ? L("Remove", "移除") : L("Install", "安装"))) return;
+        try
+        {
+            integration.SetInstalled(!active, Path.Combine(AppContext.BaseDirectory, "QuotaKite.Terminal.exe"));
+            if (active && !HasShellIntegration())
+            {
+                Settings.TerminalDefaults.Clear();
+                scheduler.SaveSettings();
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        { Dialogs.Tell(L("Couldn't Edit Shell Profile", "无法编辑 Shell 配置"), e.Message); }
+    }
+
+    private void ToggleSharing(Account account)
+    {
+        var provider = account.Provider;
+        if (Settings.TerminalAccounts.Remove(account.Key))
+        {
+            new LiveSession.Directory().CancelRequests(account.Key);
+        }
+        else
+        {
+            var tool = provider.UsesOpenCode() ? "OpenCode" : provider.Name();
+            if (!Dialogs.Confirm(L($"Allow session sharing with {scheduler.Name(account)}?", $"允许与 {scheduler.Name(account)} 共享会话？"),
+                L($"When you continue a session, {tool} restarts in the same terminal and shares the conversation, code and tool output with the selected account. Unsaved input and running processes may be lost. Only allow accounts authorized for the same data.",
+                  $"手动或自动接续会话时，{tool} 会在原终端重启，并与所选账户共享对话、代码和工具输出。未发送的输入和运行中的进程可能丢失。请只选择获准访问相同数据的账户。"), L("Allow", "允许"))) return;
+            Settings.AllowSharing(account);
+        }
+        scheduler.SaveSettings();
     }
 
     /// List detected tools first, then tools that can be added manually.
@@ -305,13 +450,12 @@ internal sealed class TrayApp : ApplicationContext
 
     private static void OpenWebsite(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
 
-    /// 菜单文字里的 & 表示快捷键，账户名里的要写两遍
-    private static string Plain(string text) => text.Replace("&", "&&");
     private static ToolStripMenuItem Submenu(ToolStripItemCollection items, string title) { var item = new ToolStripMenuItem(title); items.Add(item); return item; }
     private void Add(ToolStripItemCollection items, string title, Action action, bool isChecked = false)
     {
         var item = new ToolStripMenuItem(title) { Checked = isChecked };
-        item.Click += (_, _) => Post(action);   // 等菜单关闭后再执行，对话框才能得到焦点
+        // Wait for the menu to close so dialogs can take focus.
+        item.Click += (_, _) => Post(() => { action(); RefreshSettings(); });
         items.Add(item);
     }
 
@@ -322,13 +466,18 @@ internal sealed class TrayApp : ApplicationContext
         shown = null;
         UpdateIcon();
         UpdatePanel();
-        scheduler.Refresh(Trigger.Timer);   // 账户的默认名称在扫描时生成
+        scheduler.Refresh(Trigger.Timer);   // Discovery supplies the localized default account names.
     }
 
     private void AccountMenu(ToolStripItemCollection items, Account account)
     {
         var key = account.Key;
         bool inTray = scheduler.IsInTray(account), hidden = Settings.Hidden.Contains(key);
+        if (account.IsTerminalAccount)
+        {
+            Add(items, L("Use for New Terminal Sessions", "用于新的终端会话"), () => SwitchAccount(account), Settings.IsActive(account));
+            items.Add(new ToolStripSeparator());
+        }
         Add(items, L("Show in Tray Icon", "参与托盘图标显示"), () => { Settings.Tray[key] = !inTray; scheduler.SaveSettings(); }, inTray);
         Add(items, L("Show in Panel", "在面板中显示"), () =>
         {
@@ -349,14 +498,14 @@ internal sealed class TrayApp : ApplicationContext
         {
             if (!Dialogs.Confirm(L("Remove this account?", "移除这个账户？"), L("This only deletes the sign-in saved by QuotaKite. Sign-ins elsewhere aren't affected.", "只会删除 QuotaKite 保存的这份登录，不影响其他位置的登录。"), L("Remove", "移除"))) return;
             Settings.Cursor.RemoveAll(login => saved && login.Id == account.Id);
-            Settings.TerminalAccounts.Remove(account.Key);
+            Settings.ForgetTerminalAccount(account);
             Settings.Keys.RemoveAll(entry => entry.Provider == account.Provider && entry.Id == account.Id);
             scheduler.SaveSettings();
             Task.Run(() => AccountSetup.Remove(account)).ContinueWith(_ => Post(() => scheduler.Refresh(Trigger.Timer)), TaskScheduler.Default);
         });
     }
 
-    // 添加账户与 Claude 插件
+    // Account setup and Claude plugin
 
     /// 填写 API 密钥。先向官方接口查一次，被拒绝就不保存
     private void AddKey(Provider provider, string name, string? host)
@@ -402,8 +551,11 @@ internal sealed class TrayApp : ApplicationContext
             ? L("This uninstalls the quotakite plugin from Claude Code. Claude quotas will then update only occasionally.", "将从 Claude Code 卸载 quotakite 插件。之后 Claude 额度只能不定时更新。")
             : L("This installs the quotakite plugin in Claude Code. It only writes your 5-hour and weekly usage percentages and reset times to this PC, plus your account email in desktop app sessions. It doesn't read conversations or change your status line. Takes effect in new sessions.", "将在 Claude Code 中安装 quotakite 插件。它只把 5 小时和每周的已用百分比、重置时间写到本机，桌面版会话还会写入账户邮箱；不读取对话，也不改状态栏设置。新开的会话生效。");
         if (!Dialogs.Confirm(connected ? L("Disconnect Claude Code?", "断开 Claude Code？") : L("Connect Claude Code?", "连接 Claude Code？"), message, connected ? L("Disconnect", "断开") : L("Connect", "连接"))) return;
+        pluginBusy = true;
         Task.Run(() => connected ? ClaudePlugin.Uninstall() : ClaudePlugin.Install()).ContinueWith(task => Post(() =>
         {
+            pluginBusy = false;
+            RefreshSettings();
             if (task.Result is { } problem) Dialogs.Tell(L("Couldn't finish", "操作没有完成"), problem);
         }), TaskScheduler.Default);
     }

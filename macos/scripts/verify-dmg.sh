@@ -42,7 +42,7 @@ for language in en zh; do
     if [ "$language" = zh ]; then set -- "$@" --zh; fi
     env -i HOME="$HOME" PATH=/usr/bin:/bin "$bin" "$@"
     for theme in light dark; do
-        for view in menubar menubar-update panel panel-expanded tokens tokens-hover; do
+        for view in menubar menubar-update panel panel-expanded tokens tokens-hover settings-general settings-accounts settings-terminal settings-integrations; do
             test -s "$language/$view-$theme.png"
         done
         if cmp -s "$language/tokens-$theme.png" "$language/tokens-hover-$theme.png"; then

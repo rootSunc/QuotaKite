@@ -79,7 +79,7 @@ enum Debug {
     private static var demo: [Row] {
         func row(_ provider: Provider, _ name: String, _ plan: String?, _ windows: [(Window.Kind, Double?, Double)], current: Bool = true, minutes: Double = 1, error: Failure? = nil) -> Row {
             let list = windows.map { Window(kind: $0.0, used: $0.1, resetsAt: Date(timeIntervalSinceNow: $0.2 * 3600), credits: $0.1 == nil ? 50 : nil) }
-            return Row(account: Account(provider: provider, id: name, label: name, home: nil, isCurrent: current), name: name, inMenuBar: current,
+            return Row(account: Account(provider: provider, id: name, label: name, home: current ? nil : "/sample", isCurrent: current), name: name, inMenuBar: current,
                        reading: list.isEmpty ? nil : Reading(windows: list, at: Date(timeIntervalSinceNow: -minutes * 60), plan: plan), error: error)
         }
         var antigravity = row(.antigravity, L("Default account", "默认账户"), nil, [(.fiveHour, 20, 3), (.weekly, 96, 50), (.fiveHour, 0, 5), (.weekly, 0, 168)])
@@ -122,6 +122,10 @@ enum Debug {
             for open in [false, true] {
                 let view = QuotaView()
                 view.rows = rows
+                if CommandLine.arguments.contains("--demo") {
+                    let session = LiveSession(token: UUID(), provider: .claude, source: rows[0].account.key, project: "Sample", pid: 1234, busy: true)
+                    view.liveOptions = [.init(session: session, destination: rows[1].account.key, cancel: false)]
+                }
                 view.tokensToday = stats.today
                 view.expanded = open ? Set(Provider.allCases) : []
                 view.frame = NSRect(x: 0, y: 0, width: QuotaView.width, height: view.contentHeight)
@@ -135,6 +139,22 @@ enum Debug {
             view.appearance = NSAppearance(named: appearance)
             view.background = color
             write(view.render(scale: 2), "tokens")
+            if CommandLine.arguments.contains("--demo") {
+                var settings = Settings()
+                settings.terminalAccounts = Set(rows.filter { $0.account.provider == .claude }.map { $0.account.key })
+                settings.updateSwitching(.claude) { $0.enabled = true }
+                settings.setCustomOrder(true, for: .claude, accounts: rows.map(\.account))
+                let page = SettingsPage(settings: settings, accounts: rows.map { $0.account }, login: true,
+                                        shells: [("Zsh", true), ("Bash", false)], connected: false)
+                let preview = SettingsView()
+                preview.appearance = NSAppearance(named: appearance)
+                preview.background = color
+                for tab in SettingsTab.allCases {
+                    preview.display(tab, rows: page.rows(tab))
+                    preview.frame = NSRect(x: 0, y: 0, width: SettingsView.width, height: preview.contentHeight)
+                    write(preview.render(scale: 2), "settings-\(tab.rawValue)")
+                }
+            }
             // Preview the previous day using the same hit testing as the live chart.
             view.hover(at: NSPoint(x: 311, y: 120))
             write(view.render(scale: 2), "tokens-hover")

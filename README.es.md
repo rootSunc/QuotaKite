@@ -69,13 +69,33 @@ Ambas aplicaciones incluyen los mismos [iconos de los servicios](shared/Provider
 
 </details>
 
-## Continuar una sesión de terminal con otra cuenta
+## Cambiar de cuenta en la terminal
 
-1. Abre **••• → Terminal Auto-Switch** e instala la integración para Zsh o Bash en macOS, o para PowerShell en Windows (clientes `.exe` nativos).
-2. Para cada herramienta, selecciona la cuenta predeterminada y al menos otra cuenta autorizada para recibir el mismo código, la conversación y los resultados de las herramientas.
-3. Abre otra terminal y ejecuta `claude` o `codex` como de costumbre. Puedes quitar la integración desde el mismo menú.
+Abre **••• → Settings → Integrations** e instala la integración para Zsh o Bash en macOS, o para PowerShell en Windows (clientes `.exe` nativos).
 
-Esta función experimental está desactivada de forma predeterminada. Si un turno falla por falta de cuota, QuotaKite elige la cuenta disponible con mayor porcentaje de cuota restante, reinicia la CLI oficial en la misma terminal y le pide que continúe desde una copia de la sesión. Cada cuenta se prueba una sola vez por ejecución. La CLI puede pedir confirmación y podrían perderse el texto sin enviar y los procesos en curso. Úsala solo si tu plan y tu organización permiten cambiar de cuenta.
+Si ya tenías la integración, pulsa **Update** y abre un terminal nuevo. Despliega la herramienta en el panel de cuotas y pulsa **Switch** junto a la cuenta que usarás en sesiones nuevas. Las sesiones abiertas y las aplicaciones de escritorio no cambian. Para restablecer la cuenta, elige **Settings → Accounts → Use CLI Default**.
+
+El cambio manual funciona con `claude`, `codex`, `cursor-agent` (también `agent` si apunta a Cursor), `copilot` (cuentas de `gh`) y `agy`. Para Cursor Agent, haz clic también en **Connect** en **Integrations** para que las versiones de la CLI que requieren hooks de usuario puedan informar de los fallos.
+
+Para OpenCode, añade varias claves API del mismo servicio en QuotaKite y elige la inicial con **Switch**. Ejecuta `opencode -m proveedor/modelo` con un modelo de tu plan. La CLI recibe las credenciales mediante variables de entorno. Usa solo clientes, complementos y proyectos de confianza.
+
+OpenCode Go (`opencode-go`) · Kimi Code (`kimi-code-plan-cn`, `kimi-for-coding`) · GLM (`zai-coding-plan`, `zhipuai-coding-plan`)
+
+### Cambiar de cuenta en una sesión en curso
+
+En **Settings → Switching**, selecciona para cada herramienta la cuenta predeterminada y al menos otra cuenta autorizada para recibir el mismo código, la conversación y los resultados de las herramientas.
+
+Tras elegir las cuentas, abre la herramienta desde la integración. Envía un mensaje y pulsa **Continue** junto a la cuenta de destino en el panel de cuotas. **After turn** espera al final del turno y puedes cancelar la solicitud mientras tanto. Si hay varias sesiones, elige una por proyecto e ID de proceso.
+
+QuotaKite reinicia la CLI en el mismo terminal. Claude Code y Codex usan una copia de la conversación. Cursor Agent, Copilot y OpenCode reanudan la sesión por ID. Antigravity abre otra conversación y solicita leer la anterior. Puede pedir permiso. Podrías perder entradas sin enviar y procesos en segundo plano. La cuenta predeterminada se conserva.
+
+### Continuar automáticamente con otra cuenta
+
+En **Settings → Switching**, selecciona la cuenta predeterminada de la herramienta y al menos otra cuenta. Activa **Auto-switch at quota limit** para esa herramienta e iníciala en una terminal nueva. OpenCode Go, Kimi Code y GLM tienen controles independientes.
+
+En **Switch order**, la opción predeterminada **Most quota left** elige la cuenta disponible con mayor porcentaje de cuota restante. Selecciona **Custom order** y usa las flechas para ordenar la lista por prioridad de arriba abajo. Las sesiones nuevas siguen empezando con la cuenta predeterminada. Se omiten las cuentas ya usadas en esa ejecución y aquellas con cuota desconocida o agotada.
+
+Esta función experimental está desactivada de forma predeterminada. Al actualizar, cada herramienta conserva el ajuste anterior. Si la desactivas, se mantienen las cuentas seleccionadas, su orden y la reanudación manual. Si no se puede confirmar el agotamiento de la cuota o no hay otra cuenta disponible, la sesión sigue abierta. Úsala solo si tu plan y tu organización lo permiten.
 
 ## Herramientas compatibles
 

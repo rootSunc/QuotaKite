@@ -18,7 +18,7 @@ internal abstract class Canvas
     private static readonly Dictionary<Provider, Image?> Icons = [];
     internal static readonly Image? BrandIcon = ExecutableIcon(Application.ExecutablePath);
 
-    protected Canvas(Graphics graphics, Theme theme, float scale)
+    protected Canvas(Graphics graphics, Theme theme, float scale, bool showMenu = true)
     {
         (Graphics, Theme, Scale) = (graphics, theme, scale);
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -27,7 +27,7 @@ internal abstract class Canvas
         graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         graphics.Clear(theme.Background);
         graphics.ScaleTransform(scale, scale);
-        for (var i = 0; i < 3; i++) Fill(theme.Secondary, new RectangleF(MenuButton.X + 7 + i * 5.5f, 22.5f, 3, 3), 1.5f);
+        if (showMenu) for (var i = 0; i < 3; i++) Fill(theme.Secondary, new RectangleF(MenuButton.X + 7 + i * 5.5f, 22.5f, 3, 3), 1.5f);
     }
 
     protected void Line(float y) { using var pen = new Pen(Theme.Separator, 1 / Scale); Graphics.DrawLine(pen, Left, y, Right, y); }

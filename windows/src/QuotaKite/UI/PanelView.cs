@@ -16,6 +16,19 @@ internal sealed class PanelView
     public readonly HashSet<Provider> Expanded = [];
     public Provider? Focused;
     private readonly List<(RectangleF Bounds, Window Window)> resetTargets = [];
+    public List<LiveSession.Option> LiveOptions = [];
+    public sealed record SwitchTarget(RectangleF Bounds, Row Row, List<LiveSession.Option> Options)
+    {
+        public string Label => Options.Count switch
+        {
+            0 => L($"Use {Row.Name} for new {Row.Account.Provider.Name()} sessions", $"新启动的 {Row.Account.Provider.Name()} 会话使用 {Row.Name}"),
+            1 => $"{Options[0].Label} · {Row.Name}",
+            _ => L($"Choose a session to continue as {Row.Name}", $"选择要用 {Row.Name} 接续的会话"),
+        };
+    }
+    private readonly List<SwitchTarget> switchTargets = [];
+    public SwitchTarget? SwitchAt(PointF point) => switchTargets.Find(target => target.Bounds.Contains(point) &&
+        Expanded.Contains(target.Row.Account.Provider) && Rows.Any(row => row.Account == target.Row.Account));
     public Window? ResetAt(PointF point) => resetTargets.Find(target => target.Bounds.Contains(point)).Window;
 
     public static readonly RectangleF RefreshButton = new(Canvas.Width - Margin - 54, 11, 28, 26);
@@ -55,6 +68,7 @@ internal sealed class PanelView
         public void Draw()
         {
             view.resetTargets.Clear();
+            view.switchTargets.Clear();
             var sections = view.Sections;
             var logo = new RectangleF(Left - 2, 14, 20, 20);
             if (BrandIcon != null) Graphics.DrawImage(BrandIcon, logo);
@@ -87,7 +101,23 @@ internal sealed class PanelView
                 {
                     if (index > 0) y += 8;
                     if (row.Account.IsCurrent) Fill(Theme.Green, new RectangleF(Left + Indent, y + 6.5f, 5, 5), 2.5f);
-                    Status(row, Left + Indent + (row.Account.IsCurrent ? 10 : 0), y + 1);
+                    var edge = Right;
+                    void Action(string label, float width, List<LiveSession.Option> options)
+                    {
+                        var frame = new RectangleF(edge - width, y - 2, width, 22);
+                        var accent = options is [{ Cancel: true }] ? Theme.Orange : Theme.Blue;
+                        Fill(Theme.Mix(Theme.Background, accent, 0.13), RectangleF.Inflate(frame, -1, -1.5f), 5);
+                        String(label, frame.X + (frame.Width - Measure(label, 10.5f, true)) / 2, y + 1.5f, 10.5f, true, Theme.Readable(accent));
+                        view.switchTargets.Add(new(frame, row, options));
+                        edge = frame.X - 4;
+                    }
+                    if (row.Account.IsTerminalAccount)
+                    {
+                        if (!row.Account.IsCurrent) Action(L("Switch", "切换"), 52, []);
+                        var options = view.LiveOptions.Where(option => option.Destination == row.Account.Key).ToList();
+                        if (options.Count > 0) Action(options.Count == 1 ? options[0].Title : L("Sessions…", "选择会话…"), 74, options);
+                    }
+                    Status(row, Left + Indent + (row.Account.IsCurrent ? 10 : 0), y + 1, edge);
                     y += AccountLine;
                     if (!row.Windows.Any())
                     {
@@ -178,16 +208,20 @@ internal sealed class PanelView
         }
 
         /// Plan and account on the left, last update or error on the right.
-        private void Status(Row row, float x, float y)
+        private void Status(Row row, float x, float y, float right)
         {
             float used = 0;
-            if (row.Reading is { } reading)
+            var compact = right - x < 190;
+            if (!compact && row.Reading is { } reading)
             {
                 var note = Format.Ago(reading.At, now);
                 if (row.IsStale) note += row.Error == null ? L(", may be outdated", "，可能已变") : L(", ", "，") + row.Error.Text;
-                used = String(note, Right, y, 10.5f, false, row.IsStale ? Theme.Readable(Theme.Orange) : Theme.Tertiary, alignRight: true, limit: 175);
+                used = String(note, right, y, 10.5f, false, row.IsStale ? Theme.Readable(Theme.Orange) : Theme.Tertiary, alignRight: true, limit: Math.Min(175, right - x - 128));
             }
-            String(string.Join(" · ", new[] { row.Reading?.Plan, row.Name }.Where(text => !string.IsNullOrEmpty(text))), x, y, 11, false, Theme.Secondary, limit: Right - x - used - 8);
+            var live = view.LiveOptions.Any(option => option.Session.Source == row.Account.Key);
+            var prefix = live ? L("In session", "会话中") : row.Reading?.Plan;
+            var label = string.Join(" · ", new[] { prefix, row.Name }.Where(text => !string.IsNullOrEmpty(text)));
+            String(label, x, y, 11, false, compact && row.IsStale ? Theme.Readable(Theme.Orange) : Theme.Secondary, limit: right - x - used - 8);
         }
 
         private void DrawWindow(Window window, Row row, float y)

@@ -54,6 +54,79 @@ final class PanelDetailTests: XCTestCase {
         }
     }
 
+    func testSwitchButtonTargetsOnlyExpandedInactiveCLIAccounts() throws {
+        let view = QuotaView()
+        var switches: [Account] = []
+        view.onSwitch = { switches.append($0) }
+        func buttons() throws -> [NSAccessibilityElement] {
+            view.frame = NSRect(x: 0, y: 0, width: QuotaView.width, height: view.contentHeight)
+            XCTAssertNotNil(view.render(scale: 1))
+            return try XCTUnwrap(view.accessibilityChildren() as? [NSAccessibilityElement])
+        }
+        for provider in [Provider.claude, .codex, .cursor] {
+            let current = Account(provider: provider, id: "a", label: "A", isCurrent: true)
+            let other = Account(provider: provider, id: "b", label: "B", home: "/b", isCurrent: false)
+            let desktop = Account(provider: provider, id: "app", label: "App", isCurrent: false, isDesktop: true)
+            view.rows = [current, other, desktop].map { Row(account: $0, name: $0.label, inMenuBar: $0.isCurrent) }
+            view.expanded = []
+            let folded = try buttons().count
+            view.expanded = [provider]
+            let expanded = try buttons()
+            if provider == .cursor {
+                XCTAssertEqual(expanded.count, folded)
+                continue
+            }
+            XCTAssertEqual(expanded.count, folded + 1)
+            switches = []
+            XCTAssertTrue(try XCTUnwrap(expanded.last).accessibilityPerformPress())
+            XCTAssertEqual(switches, [other])
+            let point = view.convert(NSPoint(x: 320, y: 153), to: nil)
+            view.mouseDown(with: try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
+                                                                  windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+            XCTAssertEqual(switches, [other, other])
+        }
+    }
+
+    func testContinueAndDefaultSwitchUseSeparateTargets() throws {
+        for provider in TerminalAgent.providers {
+            let view = QuotaView()
+            let suffix = provider == .glm ? "@api.z.ai" : ""
+            let current = Account(provider: provider, id: "key-a" + suffix, label: "A", isCurrent: true)
+            let other = Account(provider: provider, id: "key-b" + suffix, label: "B", home: provider.usesHome ? "/b" : nil, isCurrent: false)
+            view.rows = [current, other].map { Row(account: $0, name: $0.label, inMenuBar: $0.isCurrent) }
+            view.expanded = [provider]
+            var switches: [Account] = [], requests: [[LiveSession.Option]] = []
+            view.onSwitch = { switches.append($0) }
+            view.onContinue = { options, _, _ in requests.append(options) }
+            func option(_ busy: Bool) -> LiveSession.Option {
+                let session = LiveSession(token: UUID(), provider: provider, source: current.key,
+                                          project: "example", pid: getpid(), busy: busy)
+                return .init(session: session, destination: other.key, cancel: false)
+            }
+            func click(_ x: CGFloat) throws {
+                view.frame = NSRect(x: 0, y: 0, width: QuotaView.width, height: view.contentHeight)
+                XCTAssertNotNil(view.render(scale: 1))
+                let point = view.convert(NSPoint(x: x, y: 153), to: nil)
+                view.mouseDown(with: try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
+                                                                      windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+            }
+            let busy = option(true), idle = option(false)
+            view.liveOptions = [busy]
+            try click(240)
+            XCTAssertTrue(switches.isEmpty)
+            XCTAssertEqual(requests, [[busy]])
+            try click(320)
+            XCTAssertEqual(switches, [other])
+            view.liveOptions = [busy, idle]
+            try click(240)
+            XCTAssertEqual(requests, [[busy], [busy, idle]])
+            view.expanded = []
+            try click(240)
+            XCTAssertEqual(requests.count, 2)
+            XCTAssertEqual(switches, [other])
+        }
+    }
+
     func testResetInLocalTimeAcrossNewYear() {
         let saved = Language.current
         defer { Language.current = saved }

@@ -9,14 +9,21 @@ internal sealed class PanelForm : Form
     private bool showsTokens;
     private readonly Point anchor;
     private readonly Action refresh, countTokens;
+    private readonly Action<Account> switchAccount;
+    private readonly Action<List<LiveSession.Option>, Control, Point> continueSession;
+    private readonly System.Windows.Forms.Timer sessionClock = new() { Interval = 1000 };
+    private Scheduler? scheduler;
     private readonly Action<Control, Point> menu, add;
     private readonly System.Windows.Forms.Timer clock = new() { Interval = 30_000 };   // Update countdowns
     /// Keep the panel open when a popup menu takes focus.
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool KeepOpen { get; set; }
 
-    public PanelForm(Point anchor, Action refresh, Action countTokens, Action<Control, Point> menu, Action<Control, Point> add)
+    public PanelForm(Point anchor, Action refresh, Action countTokens, Action<Control, Point> menu, Action<Control, Point> add,
+        Action<Account> switchAccount, Action<List<LiveSession.Option>, Control, Point> continueSession)
     {
+        this.switchAccount = switchAccount;
+        this.continueSession = continueSession;
         (this.anchor, this.refresh, this.countTokens, this.menu, this.add) = (anchor, refresh, countTokens, menu, add);
         AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.None;
@@ -30,6 +37,8 @@ internal sealed class PanelForm : Form
         Location = anchor;   // Pick up the scale factor of the screen containing the tray.
         clock.Tick += (_, _) => { if (showsTokens) countTokens(); Invalidate(); };
         clock.Start();
+        sessionClock.Tick += (_, _) => RefreshSessions();
+        sessionClock.Start();
     }
 
     private float Zoom => DeviceDpi / 96f;
@@ -52,8 +61,19 @@ internal sealed class PanelForm : Form
         Native.DwmSetWindowAttribute(Handle, 33, ref round, sizeof(int));
     }
 
+    public void RefreshSessions()
+    {
+        if (scheduler == null || showsTokens) return;
+        var options = new LiveSession.Directory().Options(scheduler.Settings, scheduler.AllAccounts);
+        if (view.LiveOptions.SequenceEqual(options)) return;
+        view.LiveOptions = options;
+        Invalidate();
+    }
+
     public void Show(Scheduler scheduler, TokenCounter counter)
     {
+        this.scheduler = scheduler;
+        RefreshSessions();
         (view.Rows, view.IsLoaded, view.IsRefreshing) = (scheduler.Rows, scheduler.IsLoaded, scheduler.IsRefreshing);
         (view.ShowsTokens, view.TokensToday) = (counter.IsEnabled, counter.Stats.Today(DateTimeOffset.UtcNow));
         (tokens.Stats, tokens.IsScanning) = (counter.Stats, counter.IsScanning);
@@ -117,6 +137,11 @@ internal sealed class PanelForm : Form
         else if (view.ShowsTokens && PanelView.TokensButton.Contains(point)) Switch(true);
         else if (view.IsEmpty && PanelView.AddButton.Contains(point)) OpenAdd();
         else if (PanelView.RefreshButton.Contains(point)) refresh();
+        else if (view.SwitchAt(point) is { } target)
+        {
+            if (target.Options.Count == 0) switchAccount(target.Row.Account);
+            else continueSession(target.Options, this, e.Location);
+        }
         else if (view.ProductAt(point) is { } provider) { view.Toggle(provider); Arrange(); }
     }
     private void OpenMenu() => menu(this, new Point((int)(Canvas.MenuButton.X * Zoom), (int)(Canvas.MenuButton.Bottom * Zoom) - offset));
@@ -129,11 +154,13 @@ internal sealed class PanelForm : Form
         var provider = showsTokens ? null : view.ProductAt(point);
         var onTokens = !showsTokens && view.ShowsTokens && PanelView.TokensButton.Contains(point);
         if (showsTokens && tokens.Hover(point)) Invalidate();
-        UpdateToolTip(onTokens ? L("View token usage", "查看 Token 用量")
+        var target = showsTokens ? null : view.SwitchAt(point);
+        UpdateToolTip(target != null ? target.Label
+            : onTokens ? L("View token usage", "查看 Token 用量")
             : !showsTokens && view.ResetAt(point) is { } window ? Format.ResetDetail(window, DateTimeOffset.UtcNow) ?? "" : "");
         var onButton = onTokens || Canvas.MenuButton.Contains(point) || (showsTokens ? TokenView.BackButton.Contains(point)
             : PanelView.RefreshButton.Contains(point) || (view.IsEmpty && PanelView.AddButton.Contains(point)));
-        Cursor = provider != null || onButton ? Cursors.Hand : Cursors.Default;
+        Cursor = provider != null || target != null || onButton ? Cursors.Hand : Cursors.Default;
         Focus(provider);
     }
     private void UpdateToolTip(string label = "")
@@ -179,5 +206,5 @@ internal sealed class PanelForm : Form
 
     protected override void OnDpiChanged(DpiChangedEventArgs e) { base.OnDpiChanged(e); BeginInvoke(Arrange); }
     protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); if (!KeepOpen) Close(); }
-    protected override void Dispose(bool disposing) { if (disposing) { clock.Dispose(); toolTip.Dispose(); } base.Dispose(disposing); }
+    protected override void Dispose(bool disposing) { if (disposing) { clock.Dispose(); sessionClock.Dispose(); toolTip.Dispose(); } base.Dispose(disposing); }
 }
