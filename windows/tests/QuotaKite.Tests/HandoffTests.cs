@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace QuotaKite.Tests;
 
 public sealed class HandoffTests
@@ -6,6 +8,149 @@ public sealed class HandoffTests
     private readonly Account b = new(Provider.Claude, "b", "B", "/b", false);
     private readonly Account c = new(Provider.Claude, "c", "C", "/c", false);
     private const string Id = "77777777-1111-4444-8888-222222222222";
+
+    [Fact]
+    public void LegacySwitchMigratesAndToolsRemainIndependent()
+    {
+        const string json = """{"TerminalAutoSwitch":true,"TerminalAccounts":["Claude:a","Claude:b","Codex:a","Codex:b"]}""";
+        var settings = JsonSerializer.Deserialize<Settings>(json)!;
+        var x = new Account(Provider.Codex, "a", "A", null, true);
+        var y = new Account(Provider.Codex, "b", "B", "/b", false);
+        Account[] group = [a, b, x, y];
+        Assert.All(TerminalAgent.Providers, tool => Assert.True(settings.Switching(tool).Enabled));
+        settings.UpdateSwitching(Provider.Claude, rule => rule.Enabled = false);
+        settings = settings.Copy();
+        Assert.False(settings.TerminalAutoSwitch);
+        Assert.Equal([x, y], Handoff.Accounts(settings, _ => group));
+        Assert.Equal(group, Handoff.Shared(settings, _ => group));
+        Assert.Equal(b, Handoff.ManualTarget(b.Key, a, Handoff.Shared(settings, _ => group)));
+        foreach (var tool in TerminalAgent.Providers)
+        {
+            var fresh = new Settings();
+            fresh.UpdateSwitching(tool, rule => rule.Enabled = true);
+            Assert.Equal([tool], TerminalAgent.Providers.Where(p => fresh.Switching(p).Enabled));
+        }
+    }
+
+    [Fact]
+    public void PriorityIsPersistentAndSkipsIneligibleAccounts()
+    {
+        Account[] group = [a, b, c];
+        var settings = new Settings { TerminalAccounts = [a.Key, b.Key, c.Key] };
+        settings.SetCustomOrder(true, Provider.Claude, group);
+        settings.Move(b, -1, group);
+        settings.Move(b, -1, group);
+        settings.UpdateSwitching(Provider.Claude, rule => rule.Enabled = true);
+        settings = settings.Copy();
+        Assert.Equal([b, a, c], settings.Approved(Provider.Claude, [c, b, a]));
+        Assert.True(settings.IsActive(a));
+        List<string> queried = [];
+        Account? Next(double? used, HashSet<string>? visited = null)
+        {
+            queried.Clear();
+            return Handoff.Next(a, Handoff.Accounts(settings, _ => [a, c, b]), visited ?? [], true, account =>
+            {
+                queried.Add(account.Id);
+                return account == b ? used : 10;
+            }, settings.Switching(Provider.Claude));
+        }
+        Assert.Equal(b, Next(95));
+        Assert.Equal(["b"], queried);
+        Assert.Equal(c, Next(null));
+        Assert.Equal(c, Next(100));
+        Assert.Equal(c, Next(95, [b.Key]));
+        Assert.Null(Next(95, [b.Key, c.Key]));
+        settings.SetCustomOrder(false, Provider.Claude, group);
+        Assert.Equal(c, Next(95));
+        settings.SetCustomOrder(true, Provider.Claude, group);
+        settings.UpdateSwitching(Provider.Claude, rule => rule.Enabled = false);
+        Assert.Null(Next(95));
+        settings.UpdateSwitching(Provider.Claude, rule => rule.Enabled = true);
+        Assert.Equal(b, Next(95));
+        settings.TerminalAccounts.Remove(b.Key);
+        Assert.Equal(c, Next(95));
+        settings.ForgetTerminalAccount(b);
+        Assert.DoesNotContain(b.Key, settings.Switching(Provider.Claude).Order);
+        settings.AllowSharing(b);
+        Assert.Equal([a, c, b], settings.Approved(Provider.Claude, group));
+        Assert.Equal(c, Next(95));
+    }
+
+    [Fact]
+    public void AutoSwitchRequiresOptInAndKeepsSelectedAccounts()
+    {
+        const string old = """{"TerminalAccounts":["Claude:a","Claude:b"]}""";
+        var settings = JsonSerializer.Deserialize<Settings>(old)!;
+        Account[] Approved() => Handoff.Accounts(settings, _ => [a, b, c]);
+        Assert.False(new Settings().TerminalAutoSwitch);
+        Assert.Empty(Approved());
+
+        settings.TerminalAutoSwitch = true;
+        settings = settings.Copy();
+        Assert.Equal([a, b], Approved());
+        settings.TerminalAutoSwitch = false;
+        settings = settings.Copy();
+        Assert.Empty(Approved());
+        Assert.True(settings.TerminalAccounts.SetEquals([a.Key, b.Key]));
+
+        settings.TerminalAutoSwitch = true;
+        Assert.Equal([a, b], Approved());
+        settings.TerminalAccounts = [a.Key];
+        Assert.Empty(Approved());
+    }
+
+    [Fact]
+    public void ManualChoiceIsPerToolAndIndependentOfSessionSharing()
+    {
+        var codex = new Account(Provider.Codex, "b", "B", "/codex", false);
+        var desktop = new Account(Provider.Claude, "desktop", "App", null, true, IsDesktop: true);
+        var cursor = new Account(Provider.Cursor, "b", "B", "/cursor", false);
+        var settings = new Settings();
+        Handoff.Launch? Launch(Provider provider) => Handoff.Plan(provider, settings, _ => [desktop, a, b, c, codex]);
+        settings.SelectTerminalAccount(desktop);
+        settings.SelectTerminalAccount(cursor);
+        Assert.Empty(settings.TerminalDefaults);
+        Assert.Equal(new Handoff.Launch(), Launch(Provider.Claude));
+
+        settings.SelectTerminalAccount(b);
+        settings.SelectTerminalAccount(codex);
+        settings = settings.Copy();
+        Assert.Equal(new Handoff.Launch(b), Launch(Provider.Claude));
+        Assert.Equal(new Handoff.Launch(codex), Launch(Provider.Codex));
+        Assert.False(settings.IsActive(a));
+        Assert.True(settings.IsActive(b));
+        Assert.Empty(settings.TerminalAccounts);
+        Assert.False(settings.TerminalAutoSwitch);
+
+        settings.TerminalAutoSwitch = true;
+        settings.TerminalAccounts = [a.Key, c.Key, codex.Key];
+        Assert.Equal(new Handoff.Launch(b), Launch(Provider.Claude));
+        Assert.Equal(new Handoff.Launch(codex), Launch(Provider.Codex));
+        settings.TerminalAccounts.Add(b.Key);
+        Assert.Equal(new Handoff.Launch(b, true), Launch(Provider.Claude));
+        settings.SelectTerminalAccount(a);
+        Assert.Equal(new Handoff.Launch(a, true), Launch(Provider.Claude));
+        Assert.Equal(new Handoff.Launch(codex), Launch(Provider.Codex));
+        settings.ForgetTerminalAccount(codex);
+        Assert.Equal(new Handoff.Launch(), Launch(Provider.Codex));
+        Assert.True(settings.TerminalAccounts.SetEquals([a.Key, b.Key, c.Key]));
+    }
+
+    [Fact]
+    public void MissingManualChoiceNeverUsesAnotherSignIn()
+    {
+        var settings = new Settings();
+        settings.SelectTerminalAccount(b);
+        var desktop = b with { IsDesktop = true };
+        Assert.Null(Handoff.Plan(Provider.Claude, settings, _ => [a, desktop]));
+        settings.TerminalAutoSwitch = true;
+        settings.TerminalAccounts = [a.Key, c.Key];
+        Assert.Null(Handoff.Plan(Provider.Claude, settings, _ => [a, c]));
+        settings.ForgetTerminalAccount(c);
+        Assert.True(settings.IsActive(b));
+        settings.ForgetTerminalAccount(b);
+        Assert.True(settings.IsActive(a));
+    }
 
     [Fact]
     public void OnlyInteractiveDefaultsParticipate()

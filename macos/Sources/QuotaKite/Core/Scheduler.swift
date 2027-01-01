@@ -17,13 +17,15 @@ func delayUntilQuery(age: TimeInterval, hasExpiredWindow: Bool, isCurrent: Bool,
     }
 }
 
-/// 所有状态都在主线程；读文件走 `quick`，联网和子进程走 `slow`，两者各自串行。
+/// Keep state on the main thread. Separate serial queues handle files and remote queries.
 final class Scheduler {
     private(set) var rows: [Row] = []
     private(set) var isLoaded = false
     var settings = Settings.load() { didSet { settings.save(); rebuild() } }
     var onChange: () -> Void = {}
-    /// 开始或结束一次查询
+    /// Discovery includes hidden accounts that never appear in rows.
+    var onAccountsChange: () -> Void = {}
+    /// A query started or finished.
     var onActivity: () -> Void = {}
 
     private let quick = DispatchQueue(label: "quota.local", qos: .utility)
@@ -88,7 +90,8 @@ final class Scheduler {
 
     private func merge(_ provider: Provider, _ found: [Account], _ local: [Reading?], _ trigger: Trigger) {
         let source = sources[provider]!
-        accounts[provider] = found
+        let previous = accounts.updateValue(found, forKey: provider)
+        if (previous ?? []) != found { onAccountsChange() }
         noteLogins(provider, found)
         for (account, reading) in zip(found, local) {
             if let reading, reading.at > (readings[account.key]?.at ?? .distantPast) { store(reading, account) }
@@ -100,7 +103,7 @@ final class Scheduler {
             let reading = readings[account.key]
             guard let delay = delayUntilQuery(age: reading.map { -$0.at.timeIntervalSinceNow } ?? .infinity,
                                               hasExpiredWindow: reading?.windows.contains { $0.isExpired() } ?? false,
-                                              isCurrent: account.isCurrent, eventGap: source.eventGap, maxAge: source.maxAge, trigger: trigger) else { continue }
+                                              isCurrent: settings.monitors(account), eventGap: source.eventGap, maxAge: source.maxAge, trigger: trigger) else { continue }
             if delay > 0 { scanLater(provider, after: delay) } else { query(account, source) }
         }
     }
@@ -155,16 +158,18 @@ final class Scheduler {
         DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: work)
     }
 
-    // MARK: 界面数据
+    // MARK: Presentation
 
-    /// 含隐藏的账户，供菜单使用
+    /// Settings also lists hidden accounts.
     var allAccounts: [Account] { Provider.allCases.flatMap { accounts[$0] ?? [] } }
 
     func name(_ account: Account) -> String { settings.names[account.key] ?? account.label }
-    func isInMenuBar(_ account: Account) -> Bool { settings.menuBar[account.key] ?? account.isCurrent }
+    func isInMenuBar(_ account: Account) -> Bool { settings.menuBar[account.key] ?? settings.monitors(account) }
 
     private func rebuild() {
         let new = allAccounts.filter { !settings.hidden.contains($0.key) }.map { account in
+            var account = account
+            account.isCurrent = settings.isActive(account)
             let reading = readings[account.key]
             let limit = account.isCurrent ? max(1200, sources[account.provider]!.maxAge + 600) : 12 * 3600
             return Row(account: account, name: name(account), inMenuBar: isInMenuBar(account), reading: reading,

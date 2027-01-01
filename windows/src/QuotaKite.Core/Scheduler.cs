@@ -2,14 +2,16 @@ namespace QuotaKite;
 
 public enum Trigger { Event, Timer, Open, Manual }
 
-/// 所有状态都在界面线程，由 post 送回；读文件走 quick，联网和子进程走 slow，两者各自串行。
+/// Keep state on the UI thread. Separate serial queues handle files and remote queries.
 public sealed class Scheduler(Action<Action> post) : IDisposable
 {
     public IReadOnlyList<Row> Rows { get; private set; } = [];
     public bool IsLoaded { get; private set; }
     public Settings Settings { get; } = Settings.Load();
     public event Action? Changed;
-    /// 开始或结束一次查询
+    /// Discovery includes hidden accounts that never appear in Rows.
+    public event Action? AccountsChanged;
+    /// A query started or finished.
     public event Action? Activity;
     public bool IsRefreshing => inFlight.Count > 0;
 
@@ -114,7 +116,9 @@ public sealed class Scheduler(Action<Action> post) : IDisposable
     {
         if (disposed) return;
         var source = Source.All[provider];
+        var changed = !(accounts.GetValueOrDefault(provider) ?? []).SequenceEqual(found);
         accounts[provider] = found;
+        if (changed) AccountsChanged?.Invoke();
         NoteLogins(provider, found);
         foreach (var (account, reading) in found.Zip(local))
             if (reading != null && (!readings.TryGetValue(account.Key, out var old) || reading.At > old.At)) Store(reading, account);
@@ -125,7 +129,7 @@ public sealed class Scheduler(Action<Action> post) : IDisposable
         {
             if (blocked.TryGetValue(account.Key, out var block) && block.Until > now && (block.ByServer || trigger != Trigger.Manual)) continue;
             var reading = readings.GetValueOrDefault(account.Key);
-            if (DelayUntilQuery(reading == null ? TimeSpan.MaxValue : now - reading.At, reading?.Windows.Any(w => w.IsExpired(now)) == true, account.IsCurrent, source.EventGap, source.MaxAge, trigger) is not { } delay) continue;
+            if (DelayUntilQuery(reading == null ? TimeSpan.MaxValue : now - reading.At, reading?.Windows.Any(w => w.IsExpired(now)) == true, Settings.Monitors(account), source.EventGap, source.MaxAge, trigger) is not { } delay) continue;
             if (delay > TimeSpan.Zero) ScanLater(provider, delay); else Query(account, source);
         }
     }
@@ -189,18 +193,19 @@ public sealed class Scheduler(Action<Action> post) : IDisposable
         cacheDirty = true;
     }
 
-    // 界面数据
+    // Presentation
 
-    /// 含隐藏的账户，供菜单使用
+    /// Settings also lists hidden accounts.
     public IEnumerable<Account> AllAccounts => ProviderInfo.All.SelectMany(provider => accounts.GetValueOrDefault(provider) ?? []);
     public string Name(Account account) => Settings.Names.GetValueOrDefault(account.Key, account.Label);
-    public bool IsInTray(Account account) => Settings.Tray.GetValueOrDefault(account.Key, account.IsCurrent);
+    public bool IsInTray(Account account) => Settings.Tray.GetValueOrDefault(account.Key, Settings.Monitors(account));
 
     private void Rebuild()
     {
         var now = DateTimeOffset.UtcNow;
         var rows = AllAccounts.Where(account => !Settings.Hidden.Contains(account.Key)).Select(account =>
         {
+            account = account with { IsCurrent = Settings.IsActive(account) };
             var reading = readings.GetValueOrDefault(account.Key);
             var fresh = Source.All[account.Provider].MaxAge + TimeSpan.FromMinutes(10);
             var limit = !account.IsCurrent ? TimeSpan.FromHours(12) : fresh > TimeSpan.FromMinutes(20) ? fresh : TimeSpan.FromMinutes(20);

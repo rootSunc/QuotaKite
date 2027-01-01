@@ -57,7 +57,7 @@ public sealed class RuleTests : IDisposable
             new(Provider.Claude, "user-1_org-1", "old@example.com", null, false, true),
         ], found);
         Assert.Equal(Failure.Renew("Claude"), source.Remote(found[0]).Error);   // The CLI can't query a desktop account.
-        var settings = new Settings { TerminalAccounts = [.. found.Select(a => a.Key)] };
+        var settings = new Settings { TerminalAutoSwitch = true, TerminalAccounts = [.. found.Select(a => a.Key)] };
         Assert.Empty(Handoff.Accounts(Provider.Claude, settings));
     }
 

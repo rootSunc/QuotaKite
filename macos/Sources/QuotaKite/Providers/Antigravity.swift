@@ -1,7 +1,14 @@
 import Foundation
 
-/// 通过官方 `agy usage` 查询。多账户靠各自独立的 HOME 隔离。
+/// Query the official CLI with a separate home for each account.
 struct AntigravitySource: Source {
+    static func group(for model: String?) -> String? {
+        guard let id = model?.lowercased(), id.range(of: #"\A[a-z0-9._-]{1,128}\z"#, options: .regularExpression) != nil else { return nil }
+        if id.hasPrefix("gemini-") { return "Gemini" }
+        if id.hasPrefix("claude-") || id.hasPrefix("gpt-") { return "Claude/GPT" }
+        return nil
+    }
+
     var watched: [String] { ([Paths.home] + Settings.addedHomes(.antigravity)).map { $0 + "/.gemini/antigravity-cli/conversations" } }
     var eventGap: TimeInterval? { 120 }
     var maxAge: TimeInterval { 1800 }
@@ -15,7 +22,7 @@ struct AntigravitySource: Source {
 
     func discover(_ settings: Settings) -> [Account] {
         guard Tool.find("agy") != nil else { return [] }
-        // agy 不提供账户信息，只能以目录作为标识
+        // The CLI does not expose the account identity, so use its directory.
         return ([nil] + Settings.addedHomes(.antigravity)).compactMap { home in
             guard FileManager.default.fileExists(atPath: (home ?? Paths.home) + "/.gemini/antigravity-cli") else { return nil }
             let id = home.map { ($0 as NSString).lastPathComponent } ?? "default"

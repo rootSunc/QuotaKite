@@ -1,8 +1,16 @@
 namespace QuotaKite;
 
-/// 通过官方 `agy usage` 查询。多账户靠各自独立的用户目录隔离。
+/// Query the official CLI with a separate home for each account.
 public sealed class AntigravitySource : Source
 {
+    public static string? Group(string? model)
+    {
+        if (model is not { Length: > 0 and <= 128 } || !model.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-')) return null;
+        if (model.StartsWith("gemini-", StringComparison.OrdinalIgnoreCase)) return "Gemini";
+        return model.StartsWith("claude-", StringComparison.OrdinalIgnoreCase) || model.StartsWith("gpt-", StringComparison.OrdinalIgnoreCase)
+            ? "Claude/GPT" : null;
+    }
+
     public override IEnumerable<string> Watched => Homes(Provider.Antigravity).Select(home => Path.Combine(home ?? Paths.Home, ".gemini", "antigravity-cli", "conversations"));
     public override TimeSpan? EventGap => TimeSpan.FromMinutes(2);
     public override TimeSpan MaxAge => TimeSpan.FromMinutes(30);
@@ -18,7 +26,7 @@ public sealed class AntigravitySource : Source
     public override IEnumerable<Account> Discover(Settings settings)
     {
         if (Tool.Find("agy") == null) return [];
-        // agy 不提供账户信息，只能以目录作为标识
+        // The CLI does not expose the account identity, so use its directory.
         return Homes(Provider.Antigravity).Where(home => Directory.Exists(Path.Combine(home ?? Paths.Home, ".gemini", "antigravity-cli"))).Select(home =>
             home == null ? Default(Provider.Antigravity) : new Account(Provider.Antigravity, Path.GetFileName(home), L("Account ", "账户 ") + Path.GetFileName(home), home, false));
     }

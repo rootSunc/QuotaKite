@@ -37,6 +37,10 @@ final class ProviderTests: XCTestCase {
             Account(provider: .claude, id: "user-1_org-1", label: "old@example.com", home: nil, isCurrent: false, isDesktop: true),
         ])
         guard case .failed(.renew("Claude"), _) = ClaudeSource().remote(found[0]) else { return XCTFail("The CLI can't query a desktop account") }
+        var settings = Settings()
+        settings.terminalAutoSwitch = true
+        settings.terminalAccounts = Set(found.map(\.key))
+        XCTAssertEqual(Handoff.accounts(settings) { _ in found }, [])
     }
 
     func testClaudeCacheBelongsToAccount() {

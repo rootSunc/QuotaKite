@@ -7,6 +7,141 @@ final class HandoffTests: XCTestCase {
     let c = Account(provider: .claude, id: "c", label: "C", home: "/c", isCurrent: false)
     let id = "77777777-1111-4444-8888-222222222222"
 
+    func testLegacySwitchMigratesAndToolsRemainIndependent() throws {
+        let json = #"{"names":{},"hidden":[],"menuBar":{},"cursor":[],"seen":{},"terminalAutoSwitch":true,"terminalAccounts":["claude:a","claude:b","codex:a","codex:b"]}"#
+        var settings = try JSONDecoder().decode(Settings.self, from: Data(json.utf8))
+        let x = Account(provider: .codex, id: "a", label: "A", isCurrent: true)
+        let y = Account(provider: .codex, id: "b", label: "B", home: "/b", isCurrent: false)
+        let group = [a, b, x, y]
+        XCTAssertTrue(TerminalAgent.providers.allSatisfy { settings.switching($0).enabled })
+        settings.updateSwitching(.claude) { $0.enabled = false }
+        settings = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(settings))
+        XCTAssertNil(settings.terminalAutoSwitch)
+        XCTAssertEqual(Handoff.accounts(settings) { _ in group }, [x, y])
+        XCTAssertEqual(Handoff.shared(settings) { _ in group }, group)
+        XCTAssertEqual(Handoff.manualTarget(b.key, from: a, approved: Handoff.shared(settings) { _ in group }), b)
+        for tool in TerminalAgent.providers {
+            var fresh = Settings()
+            fresh.updateSwitching(tool) { $0.enabled = true }
+            XCTAssertEqual(TerminalAgent.providers.filter { fresh.switching($0).enabled }, [tool])
+        }
+    }
+
+    func testPriorityIsPersistentAndSkipsIneligibleAccounts() throws {
+        let group = [a, b, c]
+        var settings = Settings()
+        settings.terminalAccounts = [a.key, b.key, c.key]
+        settings.setCustomOrder(true, for: .claude, accounts: group)
+        settings.move(b, by: -1, accounts: group)
+        settings.move(b, by: -1, accounts: group)
+        settings.updateSwitching(.claude) { $0.enabled = true }
+        settings = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(settings))
+        XCTAssertEqual(settings.approved(.claude, in: [c, b, a]), [b, a, c])
+        XCTAssertTrue(settings.isActive(a))
+        var queried: [String] = []
+        func next(_ used: Double?, visited: Set<String> = []) -> Account? {
+            queried.removeAll()
+            return Handoff.next(from: a, accounts: Handoff.accounts(settings) { _ in [a, c, b] }, visited: visited,
+                                explicitLimit: true, rule: settings.switching(.claude)) { account in
+                queried.append(account.id)
+                return account == b ? used : 10
+            }
+        }
+        XCTAssertEqual(next(95), b)
+        XCTAssertEqual(queried, ["b"])
+        XCTAssertEqual(next(nil), c)
+        XCTAssertEqual(next(100), c)
+        XCTAssertEqual(next(95, visited: [b.key]), c)
+        XCTAssertNil(next(95, visited: [b.key, c.key]))
+        settings.setCustomOrder(false, for: .claude, accounts: group)
+        XCTAssertEqual(next(95), c)
+        settings.setCustomOrder(true, for: .claude, accounts: group)
+        settings.updateSwitching(.claude) { $0.enabled = false }
+        XCTAssertNil(next(95))
+        settings.updateSwitching(.claude) { $0.enabled = true }
+        XCTAssertEqual(next(95), b)
+        settings.terminalAccounts?.remove(b.key)
+        XCTAssertEqual(next(95), c)
+        settings.forgetTerminalAccount(b)
+        XCTAssertFalse(settings.switching(.claude).order.contains(b.key))
+        settings.allowSharing(b)
+        XCTAssertEqual(settings.approved(.claude, in: group), [a, c, b])
+        XCTAssertEqual(next(95), c)
+    }
+
+    func testAutoSwitchRequiresOptInAndKeepsSelectedAccounts() throws {
+        let old = #"{"names":{},"hidden":[],"menuBar":{},"cursor":[],"seen":{},"terminalAccounts":["claude:a","claude:b"]}"#
+        var settings = try JSONDecoder().decode(Settings.self, from: Data(old.utf8))
+        func approved() -> [Account] { Handoff.accounts(settings) { _ in [a, b, c] } }
+        XCTAssertFalse(Settings().terminalAutoSwitch ?? false)
+        XCTAssertTrue(approved().isEmpty)
+
+        settings.terminalAutoSwitch = true
+        settings = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(settings))
+        XCTAssertEqual(approved(), [a, b])
+        settings.terminalAutoSwitch = false
+        settings = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(settings))
+        XCTAssertTrue(approved().isEmpty)
+        XCTAssertEqual(settings.terminalAccounts, [a.key, b.key])
+
+        settings.terminalAutoSwitch = true
+        XCTAssertEqual(approved(), [a, b])
+        settings.terminalAccounts = [a.key]
+        XCTAssertTrue(approved().isEmpty)
+    }
+
+    func testManualChoiceIsPerToolAndIndependentOfSessionSharing() throws {
+        let codex = Account(provider: .codex, id: "b", label: "B", home: "/codex", isCurrent: false)
+        let desktop = Account(provider: .claude, id: "desktop", label: "App", isCurrent: true, isDesktop: true)
+        let cursor = Account(provider: .cursor, id: "b", label: "B", home: "/cursor", isCurrent: false)
+        var settings = Settings()
+        func launch(_ provider: Provider) -> Handoff.Launch? {
+            Handoff.launch(provider, settings) { _ in [desktop, a, b, c, codex] }
+        }
+        settings.selectTerminalAccount(desktop)
+        settings.selectTerminalAccount(cursor)
+        XCTAssertNil(settings.terminalDefaults)
+        XCTAssertEqual(launch(.claude), .init())
+
+        settings.selectTerminalAccount(b)
+        settings.selectTerminalAccount(codex)
+        settings = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(settings))
+        XCTAssertEqual(launch(.claude), .init(account: b))
+        XCTAssertEqual(launch(.codex), .init(account: codex))
+        XCTAssertFalse(settings.isActive(a))
+        XCTAssertTrue(settings.isActive(b))
+        XCTAssertNil(settings.terminalAccounts)
+        XCTAssertFalse(settings.terminalAutoSwitch ?? false)
+
+        settings.terminalAutoSwitch = true
+        settings.terminalAccounts = [a.key, c.key, codex.key]
+        XCTAssertEqual(launch(.claude), .init(account: b))
+        XCTAssertEqual(launch(.codex), .init(account: codex))
+        settings.terminalAccounts?.insert(b.key)
+        XCTAssertEqual(launch(.claude), .init(account: b, managed: true))
+        settings.selectTerminalAccount(a)
+        XCTAssertEqual(launch(.claude), .init(account: a, managed: true))
+        XCTAssertEqual(launch(.codex), .init(account: codex))
+        settings.forgetTerminalAccount(codex)
+        XCTAssertEqual(launch(.codex), .init())
+        XCTAssertEqual(settings.terminalAccounts, [a.key, b.key, c.key])
+    }
+
+    func testMissingManualChoiceNeverUsesAnotherSignIn() {
+        var settings = Settings()
+        settings.selectTerminalAccount(b)
+        var desktop = b
+        desktop.isDesktop = true
+        XCTAssertNil(Handoff.launch(.claude, settings) { _ in [a, desktop] })
+        settings.terminalAutoSwitch = true
+        settings.terminalAccounts = [a.key, c.key]
+        XCTAssertNil(Handoff.launch(.claude, settings) { _ in [a, c] })
+        settings.forgetTerminalAccount(c)
+        XCTAssertTrue(settings.isActive(b))
+        settings.forgetTerminalAccount(b)
+        XCTAssertTrue(settings.isActive(a))
+    }
+
     func testOnlyInteractiveDefaultsParticipate() {
         XCTAssertNil(Settings().terminalAccounts)
         XCTAssertTrue(Handoff.eligible(.claude, arguments: [], environment: [:]))

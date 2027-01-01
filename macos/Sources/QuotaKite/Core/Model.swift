@@ -84,14 +84,14 @@ struct Window: Codable, Equatable {
     private var length: TimeInterval { kind == .fiveHour ? 5 * 3600 : kind == .daily ? 86400 : kind == .weekly ? 7 * 86400 : 30 * 86400 }
 }
 
-/// 一次登录。`home` 是登录所在的目录；nil 表示 CLI 的默认位置。
+/// One sign-in. A nil home uses the default CLI directory.
 struct Account: Equatable {
     var provider: Provider
     var id: String
     var label: String
     var home: String?
     var isCurrent: Bool
-    /// Signed in to the Claude desktop app only. The CLI can't query it or switch to it.
+    /// Sign-ins available only in the desktop app cannot be selected in a terminal.
     var isDesktop = false
 
     var key: String { provider.rawValue + ":" + id }

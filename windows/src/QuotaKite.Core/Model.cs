@@ -69,10 +69,13 @@ public sealed record Window(Kind Kind, double? Used, DateTimeOffset? ResetsAt = 
 }
 
 /// One sign-in. Home is its folder; null means the CLI's default location.
-/// IsDesktop: signed in to the Claude desktop app only. The CLI can't query it or switch to it.
+/// Desktop-only sign-ins cannot be selected in a terminal.
 public sealed record Account(Provider Provider, string Id, string Label, string? Home, bool IsCurrent, bool IsDesktop = false)
 {
     public string Key => Provider + ":" + Id;
+    [JsonIgnore]
+    public bool IsTerminalAccount => !IsDesktop && TerminalAgent.Providers.Contains(Provider) &&
+        (Provider.UsesOpenCode() ? KeyStore.Owns(this) && this.TerminalService() != null : Provider.UsesHome() || Home == null);
 }
 
 public sealed record Reading(Window[] Windows, DateTimeOffset At, string? Plan = null)
