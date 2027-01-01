@@ -31,12 +31,12 @@ final class TokenView: PanelView {
 
     override func drawContent() {
         let left = Self.margin, right = Self.width - Self.margin
-        symbol("chevron.left", in: backButton, 12, .secondaryLabelColor)
+        symbol("chevron.left", in: backButton, 12, secondaryLabel)
         text(L("Token Usage", "Token 用量"), left + 18, 14, 14, .semibold)
         drawMenuButton()
-        if isScanning, stats.providers.isEmpty == false { text(L("Updating…", "统计中…"), menuButton.minX - 4, 16, 11, .regular, .secondaryLabelColor, alignRight: true) }
+        if isScanning, stats.providers.isEmpty == false { text(L("Updating…", "统计中…"), menuButton.minX - 4, 16, 11, .regular, secondaryLabel, alignRight: true) }
         guard !stats.providers.isEmpty else {
-            text(isScanning ? L("Counting…", "正在统计…") : L("No token records found in the last 30 days", "近 30 天没有找到 Token 记录"), left, Self.header + 8, 12, .regular, .secondaryLabelColor, max: right - left)
+            text(isScanning ? L("Counting…", "正在统计…") : L("No token records found in the last 30 days", "近 30 天没有找到 Token 记录"), left, Self.header + 8, 12, .regular, secondaryLabel, max: right - left)
             return
         }
 
@@ -48,16 +48,16 @@ final class TokenView: PanelView {
         let total = missing ? "—" : selection == nil || count >= 10_000_000_000 ? short(count) : count.formatted(.number.locale(Locale(identifier: "en_US")))
         let size: CGFloat = selection == nil ? 26 : total.count > 11 ? 16 : 20
         let width = text(total, left, Self.header + (26 - size), size, .semibold, max: 143)
-        text(selection?.date ?? L("today", "今天"), left + width + 7, Self.header + 13, 12, .medium, selection == nil ? .secondaryLabelColor : .controlAccentColor)
+        text(selection?.date ?? L("today", "今天"), left + width + 7, Self.header + 13, 12, .medium, selection == nil ? secondaryLabel : .controlAccentColor)
         let cache = short(day.total.cached)
         let note = missing ? L("No records", "暂无记录") : L("\(cache) from cache", "其中缓存 \(cache)")
-        text(note, right, Self.header + 14, 11, .regular, .secondaryLabelColor, alignRight: true, max: 100)
+        text(note, right, Self.header + 14, 11, .regular, secondaryLabel, alignRight: true, max: 100)
         drawChart(chart)
 
         let columns = [right - 128, right - 62, right]
         let titles = selection == nil ? [L("Today", "今天"), L("7 days", "7 天"), L("30 days", "30 天")]
                                       : [L("Total", "合计"), L("New", "新增"), L("Cached", "缓存")]
-        for (title, x) in zip(titles, columns) { text(title, x, Self.tableTop, 10.5, .regular, .secondaryLabelColor, alignRight: true) }
+        for (title, x) in zip(titles, columns) { text(title, x, Self.tableTop, 10.5, .regular, secondaryLabel, alignRight: true) }
         var y = Self.tableTop + 22
         for provider in stats.providers {
             NSColor.separatorColor.setFill()
@@ -72,12 +72,12 @@ final class TokenView: PanelView {
                 counts = [1, 7, TokenStats.span].map { stats.total(provider, days: $0, now: now).total }
             }
             for (index, count) in counts.enumerated() {
-                text(count.map(short) ?? "—", columns[index], y + 7, 12.5, index == 0 ? .semibold : .regular, (count ?? 0) == 0 ? .tertiaryLabelColor : .labelColor, alignRight: true)
+                text(count.map(short) ?? "—", columns[index], y + 7, 12.5, index == 0 ? .semibold : .regular, (count ?? 0) == 0 ? detailLabel : .labelColor, alignRight: true)
             }
             y += Self.line
         }
         y += 8
-        for note in notes { text(note, left, y, 10.5, .regular, .tertiaryLabelColor, max: right - left); y += 15 }
+        for note in notes { text(note, left, y, 10.5, .regular, detailLabel, max: right - left); y += 15 }
     }
 
     private func name(_ provider: Provider) -> String {
@@ -104,11 +104,11 @@ final class TokenView: PanelView {
             NSBezierPath(roundedRect: bar, xRadius: min(2.5, bar.height / 2), yRadius: min(2.5, bar.height / 2)).fill()
             if hoveredDay == nil, value == top, top > 0, index < TokenChart.count - 1, values.firstIndex(of: top) == index {
                 let label = short(value), size = (label as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)]).width
-                text(label, min(max(left, bar.midX - size / 2), right - size), bar.minY - 14, 10, .regular, .secondaryLabelColor)
+                text(label, min(max(left, bar.midX - size / 2), right - size), bar.minY - 14, 10, .regular, secondaryLabel)
             }
         }
-        text(shortDay(chart.days[0].date), left, base + 4, 10, .regular, .tertiaryLabelColor)
-        text(L("Today", "今天"), right, base + 4, 10, .regular, .tertiaryLabelColor, alignRight: true)
+        text(shortDay(chart.days[0].date), left, base + 4, 10, .regular, detailLabel)
+        text(L("Today", "今天"), right, base + 4, 10, .regular, detailLabel, alignRight: true)
     }
 
     override func updateTrackingAreas() {

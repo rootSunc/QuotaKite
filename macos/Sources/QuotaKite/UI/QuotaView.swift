@@ -65,9 +65,9 @@ final class QuotaView: PanelView, NSViewToolTipOwner {
             NSBezierPath(roundedRect: tokensButton.insetBy(dx: 2, dy: 1), xRadius: 6, yRadius: 6).fill()
             symbol("chart.bar.fill", in: tokensButton, 12, accent)
         }
-        symbol("arrow.clockwise", in: refreshButton, 12, isRefreshing ? .tertiaryLabelColor : .secondaryLabelColor)
+        symbol("arrow.clockwise", in: refreshButton, 12, isRefreshing ? .disabledControlTextColor : secondaryLabel)
         overview(from: titleX + titleWidth + 6, to: (showsTokens ? tokensButton : refreshButton).minX - 4)
-        if sections.isEmpty { text(isLoaded ? L("No signed-in AI tools found on this Mac", "没有在本机检测到已登录的 AI 工具") : L("Loading…", "正在读取…"), left, Self.header + 8, 12, .regular, .secondaryLabelColor) }
+        if sections.isEmpty { text(isLoaded ? L("No signed-in AI tools found on this Mac", "没有在本机检测到已登录的 AI 工具") : L("Loading…", "正在读取…"), left, Self.header + 8, 12, .regular, secondaryLabel) }
 
         if let addButton { text(L("Add a tool…", "手动添加…"), addButton.minX, addButton.minY + 4, 12, .medium, .controlAccentColor) }
 
@@ -92,7 +92,7 @@ final class QuotaView: PanelView, NSViewToolTipOwner {
                 y += Self.accountLine
                 let windows = row.reading?.windows ?? []
                 if windows.isEmpty {
-                    text(row.error?.text ?? L("Loading…", "正在读取…"), left + Self.indent, y + 2, 11, .regular, .tertiaryLabelColor, max: right - left - Self.indent)
+                    text(row.error?.text ?? L("Loading…", "正在读取…"), left + Self.indent, y + 2, 11, .regular, detailLabel, max: right - left - Self.indent)
                     y += Self.line
                 }
                 for window in windows {
@@ -114,7 +114,7 @@ final class QuotaView: PanelView, NSViewToolTipOwner {
 
     /// Quota counts also serve as the color legend.
     private func overview(from left: CGFloat, to right: CGFloat) {
-        if isRefreshing { text(L("Refreshing…", "刷新中…"), right, 16, 11, .regular, .secondaryLabelColor, alignRight: true); return }
+        if isRefreshing { text(L("Refreshing…", "刷新中…"), right, 16, 11, .regular, secondaryLabel, alignRight: true); return }
         let windows = rows.flatMap { $0.reading?.windows ?? [] }
         let idle = windows.filter { $0.isIdle() }.count, ending = windows.filter { $0.isEnding() }.count, high = windows.filter { $0.isHigh() }.count
         let largest = min(idle, ending, high) > 0 ? max(idle, ending, high) : 0
@@ -131,7 +131,7 @@ final class QuotaView: PanelView, NSViewToolTipOwner {
         var edge = right
         for (name, count, kind) in counts where count > 0 {
             guard edge - inset > left else { break }
-            edge -= text("\(name) \(count)", edge, 16, size, .medium, .secondaryLabelColor, alignRight: true, max: edge - left - inset) + inset
+            edge -= text("\(name) \(count)", edge, 16, size, .medium, secondaryLabel, alignRight: true, max: edge - left - inset) + inset
             kind.color.setFill()
             NSBezierPath(ovalIn: NSRect(x: edge, y: 20, width: 6, height: 6)).fill()
             edge -= gap
@@ -143,19 +143,19 @@ final class QuotaView: PanelView, NSViewToolTipOwner {
         let y = section.y, x = left + Self.indent, edge = right - 16
         icon(section.provider).draw(in: NSRect(x: left, y: y + 14, width: 24, height: 24), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         let nameWidth = text(section.provider.name, x, y + 9, 13, .semibold)
-        if section.rows.count > 1 { text(L("\(section.rows.count) accounts", "\(section.rows.count) 个账户"), x + nameWidth + 6, y + 11, 10.5, .regular, .tertiaryLabelColor) }
-        symbol(expanded.contains(section.provider) ? "chevron.down" : "chevron.right", in: NSRect(x: right - 9, y: y + 20, width: 10, height: 12), 9, .secondaryLabelColor)
+        if section.rows.count > 1 { text(L("\(section.rows.count) accounts", "\(section.rows.count) 个账户"), x + nameWidth + 6, y + 11, 10.5, .regular, detailLabel) }
+        symbol(expanded.contains(section.provider) ? "chevron.down" : "chevron.right", in: NSRect(x: right - 9, y: y + 20, width: 10, height: 12), 9, secondaryLabel)
 
         var detail: CGFloat = 0
         if let (window, used) = summary.headline {
             text("\(Int(used.rounded()))%", edge, y + 7, 15, .semibold, used >= 80 ? tint(used) : window.isIdle() ? .systemGreen : .labelColor, alignRight: true)
-            detail = text(window.label + " · " + window.resetText(now), edge, y + 28, 10.5, .regular, .tertiaryLabelColor, alignRight: true, max: 160)
+            detail = text(window.label + " · " + window.resetText(now), edge, y + 28, 10.5, .regular, detailLabel, alignRight: true, max: 160)
         } else if let count = tokensToday[section.provider], !section.rows.contains(where: { $0.reading != nil }) {
             text(short(count), edge, y + 7, 15, .semibold, alignRight: true)
-            detail = text(L("tokens today", "今天的 Token"), edge, y + 28, 10.5, .regular, .tertiaryLabelColor, alignRight: true)
+            detail = text(L("tokens today", "今天的 Token"), edge, y + 28, 10.5, .regular, detailLabel, alignRight: true)
         } else {
             let unlimited = section.rows.contains { $0.reading != nil }
-            text(unlimited ? L("Unlimited", "不限量") : section.rows.contains { $0.error != nil } ? L("No data", "无数据") : L("Loading…", "正在读取…"), edge, y + 10, 12, .regular, .secondaryLabelColor, alignRight: true)
+            text(unlimited ? L("Unlimited", "不限量") : section.rows.contains { $0.error != nil } ? L("No data", "无数据") : L("Loading…", "正在读取…"), edge, y + 10, 12, .regular, secondaryLabel, alignRight: true)
         }
 
         var tagX = x
@@ -168,7 +168,7 @@ final class QuotaView: PanelView, NSViewToolTipOwner {
             text(tag.text, tagX + 5, y + 28.5, 10, .medium, readable(tag.kind.color))
             tagX += width + 5
         }
-        if summary.tags.isEmpty { text(section.rows.count == 1 ? section.rows[0].name : L("All good", "状态正常"), x, y + 28, 10.5, .regular, .tertiaryLabelColor, max: edge - detail - 8 - x) }
+        if summary.tags.isEmpty { text(section.rows.count == 1 ? section.rows[0].name : L("All good", "状态正常"), x, y + 28, 10.5, .regular, detailLabel, max: edge - detail - 8 - x) }
     }
 
     /// Plan and account on the left, last update or error on the right.
@@ -176,18 +176,18 @@ final class QuotaView: PanelView, NSViewToolTipOwner {
         var used: CGFloat = 0
         if let reading = row.reading {
             let note = row.isStale ? ago(reading.at) + (row.error.map { L(", ", "，") + $0.text } ?? L(", may be outdated", "，可能已变")) : ago(reading.at)
-            used = text(note, right, y, 10.5, .regular, row.isStale ? .systemOrange : .tertiaryLabelColor, alignRight: true, max: 170)
+            used = text(note, right, y, 10.5, .regular, row.isStale ? .systemOrange : detailLabel, alignRight: true, max: 170)
         }
-        text([row.reading?.plan, row.name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "), x, y, 11, .regular, .secondaryLabelColor, max: right - x - used - 8)
+        text([row.reading?.plan, row.name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "), x, y, 11, .regular, secondaryLabel, max: right - x - used - 8)
     }
 
     private func draw(_ window: Window, _ row: Row, _ y: CGFloat, _ right: CGFloat, _ time: String?, _ now: Date) {
         let grouped = row.reading?.windows.contains { $0.group != nil } == true
         let x = Self.margin + Self.indent, bar = x + (grouped ? 90 : 52)
         let percent = right - 132
-        text(window.compactLabel, x, y + 2, grouped ? 10.5 : 11, .regular, .secondaryLabelColor, max: bar - x - 4)
+        text(window.compactLabel, x, y + 2, grouped ? 10.5 : 11, .regular, secondaryLabel, max: bar - x - 4)
         guard let used = window.used else {
-            text(window.unlimitedText, bar, y + 2, 11, .regular, .secondaryLabelColor, max: right - bar)
+            text(window.unlimitedText, bar, y + 2, 11, .regular, secondaryLabel, max: right - bar)
             return
         }
         let track = NSRect(x: bar, y: y + 6.5, width: percent - 40 - bar, height: 5), shown = window.isExpired(now) ? 0 : min(100, max(0, used))
@@ -200,11 +200,11 @@ final class QuotaView: PanelView, NSViewToolTipOwner {
             NSGradient(starting: color.withAlphaComponent(0.7 * strength), ending: color.withAlphaComponent(strength))?
                 .draw(in: NSBezierPath(roundedRect: fill, xRadius: 2.5, yRadius: 2.5), angle: 0)
         }
-        let idle = window.isIdle(now), color: NSColor = idle ? readable(.systemGreen) : row.isStale ? .tertiaryLabelColor : shown >= 80 ? tint(shown) : .labelColor
+        let idle = window.isIdle(now), color: NSColor = idle ? readable(.systemGreen) : row.isStale ? detailLabel : shown >= 80 ? tint(shown) : .labelColor
         text("\(Int(shown.rounded()))%", percent, y + 1.5, 11.5, .semibold, color, alignRight: true)
-        if let time { text(time, right - 62, y + 2, 10, .regular, .secondaryLabelColor, alignRight: true) }
+        if let time { text(time, right - 62, y + 2, 10, .regular, secondaryLabel, alignRight: true) }
         let ending = window.isEnding(now)
-        text(window.resetText(now), right, y + 2, 10.5, ending ? .semibold : .regular, ending ? readable(.systemPurple) : .secondaryLabelColor, alignRight: true)
+        text(window.resetText(now), right, y + 2, 10.5, ending ? .semibold : .regular, ending ? readable(.systemPurple) : secondaryLabel, alignRight: true)
     }
 
     // MARK: Interaction

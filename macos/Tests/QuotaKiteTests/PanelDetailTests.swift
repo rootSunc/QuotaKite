@@ -12,6 +12,48 @@ final class PanelDetailTests: XCTestCase {
         }
     }
 
+    func testPanelLabelContrastOnBlackAndWhite() throws {
+        // Use solid swatches so font smoothing doesn't affect the contrast measurement.
+        final class Sample: PanelView {
+            var backdrop = NSColor.black
+
+            override func drawContent() {
+                secondaryLabel.setFill()
+                NSRect(x: 1, y: 0, width: 1, height: 1).fill()
+                detailLabel.setFill()
+                NSRect(x: 2, y: 0, width: 1, height: 1).fill()
+                backdrop.setFill()
+                bounds.fill(using: .destinationOver)
+            }
+        }
+
+        func luminance(_ bitmap: NSBitmapImageRep, at x: Int) -> Double {
+            // Read sRGB samples directly. colorAt reports calibrated RGB for a retagged bitmap.
+            var pixel = [Int](repeating: 0, count: bitmap.samplesPerPixel)
+            bitmap.getPixel(&pixel, atX: x, y: 0)
+            func linear(_ value: Int) -> Double {
+                let c = Double(value) / 255
+                return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear(pixel[0]) + 0.7152 * linear(pixel[1]) + 0.0722 * linear(pixel[2])
+        }
+
+        let panel = Sample(frame: NSRect(x: 0, y: 0, width: 3, height: 1))
+        for appearance in [NSAppearance.Name.vibrantLight, .vibrantDark] {
+            panel.appearance = try XCTUnwrap(NSAppearance(named: appearance))
+            for backdrop in [NSColor.black, .white] {
+                panel.backdrop = backdrop
+                let bitmap = try XCTUnwrap(panel.render(scale: 1))
+                let background = luminance(bitmap, at: 0)
+                for x in 1...2 {
+                    let label = luminance(bitmap, at: x)
+                    let contrast = (max(label, background) + 0.05) / (min(label, background) + 0.05)
+                    XCTAssertGreaterThanOrEqual(contrast, 4.5, "\(appearance.rawValue) on \(backdrop), sample \(x)")
+                }
+            }
+        }
+    }
+
     func testResetInLocalTimeAcrossNewYear() {
         let saved = Language.current
         defer { Language.current = saved }

@@ -1,10 +1,22 @@
 import AppKit
 
-/// 自绘面板的公共部分：画成位图、文字、图标和旁白
+/// Shared bitmap rendering, text, icons and accessibility for all panels.
 class PanelView: NSView {
     static let width: CGFloat = 360, margin: CGFloat = 16, header: CGFloat = 46
 
-    /// 只在导出图片时使用
+    static func glass() -> NSVisualEffectView {
+        let glass = NSVisualEffectView()
+        glass.material = .popover
+        glass.state = .active
+        glass.blendingMode = .behindWindow
+        glass.wantsLayer = true
+        glass.layer?.cornerRadius = 14
+        glass.layer?.cornerCurve = .continuous
+        glass.layer?.masksToBounds = true
+        return glass
+    }
+
+    /// PNG exports supply an opaque background instead of the live popover material.
     var background: NSColor?
     var onMenu: ((NSView, NSPoint) -> Void)?
     private var icons: [Provider: NSImage] = [:]
@@ -17,9 +29,9 @@ class PanelView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func rightMouseDown(with event: NSEvent) { onMenu?(self, convert(event.locationInWindow, from: nil)) }
 
-    // MARK: 绘制
+    // MARK: Drawing
 
-    // 先画成位图再交给图层。直接用 draw(_:) 时系统会启用 GPU 绘制，瞬间多占约 70MB 内存。
+    // Render to a bitmap first. GPU drawing in draw(_:) briefly adds about 70 MB of memory.
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {
         let scale = window?.backingScaleFactor ?? 2
@@ -40,18 +52,27 @@ class PanelView: NSView {
         context.scaleBy(x: 1, y: -1)
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-        effectiveAppearance.performAsCurrentDrawingAppearance { autoreleasepool {
-            if let background { background.setFill(); bounds.fill() }
+        // Popover materials can resolve the page background to mid-gray in a bitmap.
+        // Match the exported colors and leave a little of the live blur visible.
+        let appearance = window?.effectiveAppearance ?? effectiveAppearance
+        appearance.performAsCurrentDrawingAppearance { autoreleasepool {
+            let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            (background ?? NSColor(white: dark ? 0.155 : 0.965, alpha: 0.9)).setFill()
+            bounds.fill()
             drawContent()
         } }
         NSGraphicsContext.restoreGraphicsState()
         return bitmap
     }
 
-    func drawMenuButton() { text("•••", menuButton.midX + 9, 15, 11, .bold, .secondaryLabelColor, alignRight: true) }
+    // Vibrant secondary and tertiary labels resolve to fixed grays in an offscreen bitmap.
+    var secondaryLabel: NSColor { .labelColor.withAlphaComponent(0.64) }
+    var detailLabel: NSColor { .labelColor.withAlphaComponent(0.58) }
 
-    /// 小字用的颜色：向正文颜色靠拢，浅色背景上也看得清
-    func readable(_ color: NSColor) -> NSColor { color.blended(withFraction: 0.35, of: .labelColor) ?? color }
+    func drawMenuButton() { text("•••", menuButton.midX + 9, 15, 11, .bold, secondaryLabel, alignRight: true) }
+
+    /// Blend small colored text toward the label color for contrast.
+    func readable(_ color: NSColor) -> NSColor { color.blended(withFraction: 0.5, of: .labelColor.withAlphaComponent(1)) ?? color }
 
     func symbol(_ name: String, in frame: NSRect, _ size: CGFloat, _ color: NSColor) {
         let style = NSImage.SymbolConfiguration(pointSize: size, weight: .semibold).applying(.init(paletteColors: [color]))

@@ -151,14 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
-        let glass = NSVisualEffectView()
-        glass.material = .popover
-        glass.state = .active
-        glass.blendingMode = .behindWindow
-        glass.wantsLayer = true
-        glass.layer?.cornerRadius = 14
-        glass.layer?.cornerCurve = .continuous
-        glass.layer?.masksToBounds = true
+        let glass = PanelView.glass()
         panel.contentView = glass
 
         self.panel = panel
