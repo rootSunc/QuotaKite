@@ -83,7 +83,7 @@
 |---|---|:---:|:---:|
 | <img src="shared/ProviderIcons/claude.png" width="20" align="absmiddle" alt="">&nbsp;**Claude** | 5 小时、每周 | ✓ | Claude Code |
 | <img src="shared/ProviderIcons/openai.png" width="20" align="absmiddle" alt="">&nbsp;**Codex** | 5 小时、每周 | ✓ | ✓ |
-| <img src="shared/ProviderIcons/cursor.png" width="20" align="absmiddle" alt="">&nbsp;**Grok / Cursor** | 每周、每月 | ✓ | ✓ |
+| <img src="shared/ProviderIcons/cursor.png" width="20" align="absmiddle" alt="">&nbsp;**Grok / Cursor** | 每周或每月 | ✓ | ✓ |
 | <img src="shared/ProviderIcons/antigravity.png" width="20" align="absmiddle" alt="">&nbsp;**Antigravity** | 5 小时、每周 | ✓ | Gemini（桌面版） |
 | <img src="shared/ProviderIcons/copilot.png" width="20" align="absmiddle" alt="">&nbsp;**GitHub Copilot** | 每月 | ✓ | — |
 | <img src="shared/ProviderIcons/windsurf.png" width="20" align="absmiddle" alt="">&nbsp;**Windsurf**<sup>†</sup> | 每天、每周、每月 | — | — |
@@ -97,7 +97,7 @@
 
 统计 Gemini 用量时，请保持 Antigravity 桌面版运行。QuotaKite 通过本机服务获取新增用量，可能缺少部分历史记录。统计不含 CLI 用量。
 
-额度取决于套餐。部分新套餐中，Grok 和 Cursor 共用每周额度。
+额度取决于套餐。新套餐中，Grok 和 Cursor 共用每周额度。旧版 Cursor 套餐的额度每月重置。
 
 † 标记的工具及 Windows 登录识别功能仅用示例数据测试过。
 

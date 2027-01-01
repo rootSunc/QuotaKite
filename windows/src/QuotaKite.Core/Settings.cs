@@ -41,10 +41,18 @@ public sealed class Settings
     }
 }
 
-/// 上次的读数，启动时先显示。只含百分比、重置时间和套餐名。
+/// Last known quota readings for display at launch.
 public static class Cache
 {
     private static string File => Path.Combine(Paths.Support, "cache.json");
-    public static Dictionary<string, Reading> Load() => Files.Load<Dictionary<string, Reading>>(File) ?? [];
+    public static Dictionary<string, Reading> Load()
+    {
+        var readings = Files.Load<Dictionary<string, Reading>>(File) ?? [];
+        // Older versions appended the billing summary to weekly Cursor readings.
+        foreach (var (key, reading) in readings)
+            if (key.StartsWith("Cursor:", StringComparison.Ordinal) && reading.Windows is [{ Kind: Kind.Weekly } weekly, { Kind: Kind.Monthly }])
+                readings[key] = reading with { Windows = [weekly] };
+        return readings;
+    }
     public static void Save(Dictionary<string, Reading> readings) => Files.Save(File, readings);
 }

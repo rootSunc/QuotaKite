@@ -83,7 +83,7 @@
 |---|---|:---:|:---:|
 | <img src="shared/ProviderIcons/claude.png" width="20" align="absmiddle" alt="">&nbsp;**Claude** | 5 時間、週次 | ✓ | Claude Code |
 | <img src="shared/ProviderIcons/openai.png" width="20" align="absmiddle" alt="">&nbsp;**Codex** | 5 時間、週次 | ✓ | ✓ |
-| <img src="shared/ProviderIcons/cursor.png" width="20" align="absmiddle" alt="">&nbsp;**Grok / Cursor** | 週次、月次 | ✓ | ✓ |
+| <img src="shared/ProviderIcons/cursor.png" width="20" align="absmiddle" alt="">&nbsp;**Grok / Cursor** | 週次または月次 | ✓ | ✓ |
 | <img src="shared/ProviderIcons/antigravity.png" width="20" align="absmiddle" alt="">&nbsp;**Antigravity** | 5 時間、週次 | ✓ | Gemini（デスクトップ版） |
 | <img src="shared/ProviderIcons/copilot.png" width="20" align="absmiddle" alt="">&nbsp;**GitHub Copilot** | 月次 | ✓ | — |
 | <img src="shared/ProviderIcons/windsurf.png" width="20" align="absmiddle" alt="">&nbsp;**Windsurf**<sup>†</sup> | 日次、週次、月次 | — | — |
@@ -97,7 +97,7 @@
 
 Gemini のトークンを集計するには、Antigravity のデスクトップ版を起動しておいてください。QuotaKite はローカルサービスに変更を問い合わせます。古い会話の一部は集計できない場合があります。CLI の使用量は含みません。
 
-利用枠はプランによって異なります。新しいプランでは Grok と Cursor が週間枠を共有します。
+利用枠はプランによって異なります。新しいプランでは Grok と Cursor が週間枠を共有します。Cursor の旧プランでは利用枠が毎月リセットされます。
 
 † 印のツールと Windows のサインイン検出機能は、サンプルデータでのみテストしています。
 

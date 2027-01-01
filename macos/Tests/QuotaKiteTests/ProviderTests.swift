@@ -65,12 +65,34 @@ final class ProviderTests: XCTestCase {
         XCTAssertEqual(reading?.plan, "Pro")
     }
 
-    func testCursorShowsWeeklyAndMonthly() {
+    func testCursorWeeklyPlanIgnoresBillingSummary() {
         let period = parse(#"{"billingCycleStart":"1797800000000","billingCycleEnd":"1798404800000","planUsage":{"totalPercentUsed":70.4}}"#)
-        let summary = parse(#"{"membershipType":"pro","billingCycleEnd":"2027-01-10T00:00:00.000Z","individualUsage":{"plan":{"totalPercentUsed":0}}}"#)
+        let summary = parse(#"{"membershipType":"super","billingCycleEnd":"2027-01-10T00:00:00.000Z","individualUsage":{"plan":{"totalPercentUsed":0}}}"#)
         let reading = CursorSource.parse(period: period, summary: summary, at: now)
-        XCTAssertEqual(reading?.windows.map(\.label), ["每周", "每月"])
-        XCTAssertEqual(reading?.windows.map(\.used), [70.4, 0])
+        XCTAssertEqual(reading?.plan, "Super")
+        XCTAssertEqual(reading?.windows, [Window(kind: .weekly, used: 70.4, resetsAt: Date(timeIntervalSince1970: 1_798_404_800))])
+        let incomplete = parse(#"{"billingCycleStart":"1797800000000","billingCycleEnd":"1798404800000"}"#)
+        XCTAssertNil(CursorSource.parse(period: incomplete, summary: summary, at: now))
+        XCTAssertNil(CursorSource.parse(period: [:], summary: summary, at: now))
+    }
+
+    func testCursorUltraUsesPeriodToDistinguishPlans() {
+        let summary = parse(#"{"membershipType":"ultra","individualUsage":{"plan":{"totalPercentUsed":91}}}"#)
+        let weekly = parse(#"{"billingCycleStart":"1797800000000","billingCycleEnd":"1798404800000","planUsage":{"totalPercentUsed":0}}"#)
+        let monthly = parse(#"{"billingCycleStart":"1797800000000","billingCycleEnd":"1800478400000"}"#)
+        XCTAssertEqual(CursorSource.parse(period: weekly, summary: summary, at: now)?.windows, [Window(kind: .weekly, used: 0, resetsAt: Date(timeIntervalSince1970: 1_798_404_800))])
+        XCTAssertEqual(CursorSource.parse(period: monthly, summary: summary, at: now)?.windows, [Window(kind: .monthly, used: 91, resetsAt: Date(timeIntervalSince1970: 1_800_478_400))])
+        XCTAssertNil(CursorSource.parse(period: nil, summary: summary, at: now))
+    }
+
+    func testCursorLegacyMonthlyPlan() {
+        let period = parse(#"{"billingCycleStart":"1797800000000","billingCycleEnd":"1800478400000","planUsage":{"totalPercentUsed":32}}"#)
+        let summary = parse(#"{"membershipType":"pro","billingCycleEnd":"2027-01-10T00:00:00.000Z","individualUsage":{"plan":{"totalPercentUsed":18}}}"#)
+        let reading = CursorSource.parse(period: period, summary: summary, at: now)
+        XCTAssertEqual(reading?.plan, "Pro")
+        XCTAssertEqual(reading?.windows, [Window(kind: .monthly, used: 32, resetsAt: Date(timeIntervalSince1970: 1_800_478_400))])
+        let fallback = CursorSource.parse(period: [:], summary: summary, at: now)
+        XCTAssertEqual(fallback?.windows, [Window(kind: .monthly, used: 18, resetsAt: isoDate("2027-01-10T00:00:00Z"))])
         XCTAssertNil(CursorSource.parse(period: [:], summary: nil, at: now))
     }
 

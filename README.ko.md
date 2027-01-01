@@ -83,7 +83,7 @@
 |---|---|:---:|:---:|
 | <img src="shared/ProviderIcons/claude.png" width="20" align="absmiddle" alt="">&nbsp;**Claude** | 5시간 · 주간 | ✓ | Claude Code |
 | <img src="shared/ProviderIcons/openai.png" width="20" align="absmiddle" alt="">&nbsp;**Codex** | 5시간 · 주간 | ✓ | ✓ |
-| <img src="shared/ProviderIcons/cursor.png" width="20" align="absmiddle" alt="">&nbsp;**Grok / Cursor** | 주간 · 월간 | ✓ | ✓ |
+| <img src="shared/ProviderIcons/cursor.png" width="20" align="absmiddle" alt="">&nbsp;**Grok / Cursor** | 주간 또는 월간 | ✓ | ✓ |
 | <img src="shared/ProviderIcons/antigravity.png" width="20" align="absmiddle" alt="">&nbsp;**Antigravity** | 5시간 · 주간 | ✓ | Gemini(데스크톱) |
 | <img src="shared/ProviderIcons/copilot.png" width="20" align="absmiddle" alt="">&nbsp;**GitHub Copilot** | 월간 | ✓ | — |
 | <img src="shared/ProviderIcons/windsurf.png" width="20" align="absmiddle" alt="">&nbsp;**Windsurf**<sup>†</sup> | 일간 · 주간 · 월간 | — | — |
@@ -97,7 +97,7 @@
 
 Gemini 토큰을 집계하려면 Antigravity 데스크톱 앱을 열어 두세요. QuotaKite는 로컬 서비스에서 변경 사항을 확인합니다. 이전 대화 일부가 누락될 수 있으며 CLI 사용량은 포함하지 않습니다.
 
-사용 한도는 요금제에 따라 다릅니다. 새 요금제에서는 Grok과 Cursor가 주간 한도를 공유합니다.
+사용 한도는 요금제에 따라 다릅니다. 새 요금제에서는 Grok과 Cursor가 주간 한도를 공유합니다. 기존 Cursor 요금제에서는 한도가 매월 초기화됩니다.
 
 † 표시가 있는 도구와 Windows 로그인 감지 기능은 샘플 데이터로만 테스트했습니다.
 

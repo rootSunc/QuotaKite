@@ -44,8 +44,14 @@ struct Settings: Codable {
 /// Last known quota readings for display at launch.
 enum Cache {
     private static let path = Paths.support + "/cache.json"
-    static func load() -> [String: Reading] {
-        FileManager.default.contents(atPath: path).flatMap { try? JSONDecoder().decode([String: Reading].self, from: $0) } ?? [:]
+    static func load(from path: String = Cache.path) -> [String: Reading] {
+        guard let data = FileManager.default.contents(atPath: path),
+              var readings = try? JSONDecoder().decode([String: Reading].self, from: data) else { return [:] }
+        // Older versions appended the billing summary to weekly Cursor readings.
+        for (key, reading) in readings where key.hasPrefix("cursor:") && reading.windows.map(\.kind) == [.weekly, .monthly] {
+            readings[key]?.windows.removeLast()
+        }
+        return readings
     }
     static func save(_ readings: [String: Reading]) {
         if let data = try? JSONEncoder().encode(readings) { writePrivate(data, to: path) }

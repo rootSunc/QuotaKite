@@ -95,17 +95,19 @@ final class CursorSource: Source {
         return events.count
     }
 
-    /// 两个接口是两份不同的额度：前者是当前计费周期（现为每周），后者是每月
+    /// The current period determines the quota. Weekly plans also return a monthly billing summary.
     static func parse(period: JSON?, summary: JSON?, at: Date) -> Reading? {
-        var windows: [Window] = []
-        if let start = number(period?["billingCycleStart"]), let end = number(period?["billingCycleEnd"]),
-           let used = number((period?["planUsage"] as? JSON)?["totalPercentUsed"]) {
-            windows.append(Window(kind: windowKind(seconds: (end - start) / 1000), used: used, resetsAt: Date(timeIntervalSince1970: end / 1000)))
+        let plan = summary?["membershipType"] as? String
+        let monthly = number(((summary?["individualUsage"] as? JSON)?["plan"] as? JSON)?["totalPercentUsed"])
+        if let start = number(period?["billingCycleStart"]), let end = number(period?["billingCycleEnd"]), end > start {
+            let kind = windowKind(seconds: (end - start) / 1000)
+            guard let used = number((period?["planUsage"] as? JSON)?["totalPercentUsed"]) ?? (kind == .monthly ? monthly : nil) else { return nil }
+            let window = Window(kind: kind, used: used, resetsAt: Date(timeIntervalSince1970: end / 1000))
+            return Reading(windows: [window], at: at, plan: plan?.capitalized)
         }
-        if let used = number(((summary?["individualUsage"] as? JSON)?["plan"] as? JSON)?["totalPercentUsed"]) {
-            let monthly = Window(kind: .monthly, used: used, resetsAt: isoDate(summary?["billingCycleEnd"]))
-            if windows.first?.label != monthly.label { windows.append(monthly) }
-        }
-        return windows.isEmpty ? nil : Reading(windows: windows, at: at, plan: (summary?["membershipType"] as? String)?.capitalized)
+        // Without dates, only unambiguous legacy plans can use the summary. Ultra exists on both.
+        guard let monthly, let plan, ["hobby", "start", "pro", "pro+", "pro_plus"].contains(plan.lowercased()) else { return nil }
+        let window = Window(kind: .monthly, used: monthly, resetsAt: isoDate(summary?["billingCycleEnd"]))
+        return Reading(windows: [window], at: at, plan: plan.capitalized)
     }
 }

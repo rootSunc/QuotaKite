@@ -24,6 +24,19 @@ final class RuleTests: XCTestCase {
         Row(account: Account(provider: provider, id: "x", label: "", home: nil, isCurrent: inMenuBar), name: "", inMenuBar: inMenuBar, reading: Reading(windows: windows, at: now))
     }
 
+    func testCacheDropsOnlyCursorBillingSummary() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let weekly = Window(kind: .weekly, used: 70), monthly = Window(kind: .monthly, used: 0)
+        let mixed = Reading(windows: [weekly, monthly], at: now, plan: "Super")
+        let legacy = Reading(windows: [monthly], at: now, plan: "Pro")
+        try JSONEncoder().encode(["cursor:a": mixed, "cursor:b": legacy, "kimi:c": mixed]).write(to: file)
+        let cache = Cache.load(from: file.path)
+        XCTAssertEqual(cache["cursor:a"], Reading(windows: [weekly], at: now, plan: "Super"))
+        XCTAssertEqual(cache["cursor:b"], legacy)
+        XCTAssertEqual(cache["kimi:c"], mixed)
+    }
+
     func testTightestSkipsIdleUnlimitedAndExpired() {
         let later = now.addingTimeInterval(60)
         let rows = [

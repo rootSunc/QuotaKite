@@ -204,6 +204,20 @@ public sealed class RuleTests : IDisposable
     }
 
     [Fact]
+    public void CacheDropsOnlyCursorBillingSummary()
+    {
+        var weekly = new Window(Kind.Weekly, 70);
+        var monthly = new Window(Kind.Monthly, 0);
+        var mixed = new Reading([weekly, monthly], Now, "Super");
+        var legacy = new Reading([monthly], Now, "Pro");
+        Cache.Save(new() { ["Cursor:a"] = mixed, ["Cursor:b"] = legacy, ["Kimi:c"] = mixed });
+        var cache = Cache.Load();
+        Assert.Equal(new Reading([weekly], Now, "Super"), cache["Cursor:a"]);
+        Assert.Equal(legacy, cache["Cursor:b"]);
+        Assert.Equal(mixed, cache["Kimi:c"]);
+    }
+
+    [Fact]
     public void SettingsAndCacheRoundTrip()
     {
         var settings = new Settings { Language = Language.Zh };

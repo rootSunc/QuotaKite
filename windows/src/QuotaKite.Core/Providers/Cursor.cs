@@ -88,14 +88,20 @@ public sealed class CursorSource : Source
         return summary.Status != 200 ? Http.Problem(summary) : FetchResult.Of(ParseUsage(Parse(period.Body), Parse(summary.Body), DateTimeOffset.UtcNow));
     }
 
-    /// 两个接口是两份不同的额度：前者是当前计费周期（现为每周），后者是每月
+    /// The current period determines the quota. Weekly plans also return a monthly billing summary.
     public static Reading? ParseUsage(JsonObject? period, JsonObject? summary, DateTimeOffset at)
     {
-        var windows = new List<Window>();
-        if (Num(period?["billingCycleStart"]) is { } start && Num(period?["billingCycleEnd"]) is { } end && Num(Obj(period?["planUsage"])?["totalPercentUsed"]) is { } used)
-            windows.Add(new(WindowKind((end - start) / 1000), used, EpochDate(end / 1000)));
-        if (Num(Obj(Obj(summary?["individualUsage"])?["plan"])?["totalPercentUsed"]) is { } monthly && windows.All(window => window.Kind != Kind.Monthly))
-            windows.Add(new(Kind.Monthly, monthly, IsoDate(summary?["billingCycleEnd"])));
-        return Reading.From(windows, at, Capitalized(Str(summary?["membershipType"])));
+        var plan = Str(summary?["membershipType"]);
+        var monthly = Num(Obj(Obj(summary?["individualUsage"])?["plan"])?["totalPercentUsed"]);
+        if (Num(period?["billingCycleStart"]) is { } start && Num(period?["billingCycleEnd"]) is { } end && end > start)
+        {
+            var kind = WindowKind((end - start) / 1000);
+            var used = Num(Obj(period?["planUsage"])?["totalPercentUsed"]) ?? (kind == Kind.Monthly ? monthly : null);
+            if (used == null) return null;
+            return new Reading([new Window(kind, used, EpochDate(end / 1000))], at, Capitalized(plan));
+        }
+        // Without dates, only unambiguous legacy plans can use the summary. Ultra exists on both.
+        if (monthly == null || plan?.ToLowerInvariant() is not ("hobby" or "start" or "pro" or "pro+" or "pro_plus")) return null;
+        return new Reading([new Window(Kind.Monthly, monthly, IsoDate(summary?["billingCycleEnd"]))], at, Capitalized(plan));
     }
 }

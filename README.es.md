@@ -83,7 +83,7 @@ Esta función experimental está desactivada de forma predeterminada. Si un turn
 |---|---|:---:|:---:|
 | <img src="shared/ProviderIcons/claude.png" width="20" align="absmiddle" alt="">&nbsp;**Claude** | 5 horas · Semanal | ✓ | Claude Code |
 | <img src="shared/ProviderIcons/openai.png" width="20" align="absmiddle" alt="">&nbsp;**Codex** | 5 horas · Semanal | ✓ | ✓ |
-| <img src="shared/ProviderIcons/cursor.png" width="20" align="absmiddle" alt="">&nbsp;**Grok / Cursor** | Semanal · Mensual | ✓ | ✓ |
+| <img src="shared/ProviderIcons/cursor.png" width="20" align="absmiddle" alt="">&nbsp;**Grok / Cursor** | Semanal o mensual | ✓ | ✓ |
 | <img src="shared/ProviderIcons/antigravity.png" width="20" align="absmiddle" alt="">&nbsp;**Antigravity** | 5 horas · Semanal | ✓ | Gemini (escritorio) |
 | <img src="shared/ProviderIcons/copilot.png" width="20" align="absmiddle" alt="">&nbsp;**GitHub Copilot** | Mensual | ✓ | — |
 | <img src="shared/ProviderIcons/windsurf.png" width="20" align="absmiddle" alt="">&nbsp;**Windsurf**<sup>†</sup> | Diaria · Semanal · Mensual | — | — |
@@ -97,7 +97,7 @@ Esta función experimental está desactivada de forma predeterminada. Si un turn
 
 Mantén abierta la aplicación de escritorio de Antigravity para contar los tokens de Gemini. QuotaKite consulta los cambios en su servicio local. Pueden faltar conversaciones antiguas y se excluye el uso de la CLI.
 
-Las cuotas dependen del plan. En los planes más recientes, Grok y Cursor comparten la cuota semanal.
+Las cuotas dependen del plan. En los planes más recientes, Grok y Cursor comparten la cuota semanal. En los planes antiguos de Cursor, la cuota se restablece cada mes.
 
 † Las herramientas marcadas y la detección de sesiones en Windows solo se han probado con datos de ejemplo.
 

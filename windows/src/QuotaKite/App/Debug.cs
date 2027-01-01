@@ -41,7 +41,7 @@ internal static class Debug
             Make(Provider.Claude, "work@example.com", "Team", [(Kind.FiveHour, 48, 2.4, null), (Kind.Weekly, 65, 73, null)], minutes: 0),
             Make(Provider.Claude, "me@example.com", "Pro", [(Kind.FiveHour, 0, 5, null), (Kind.Weekly, 33, 120, null)], current: false, minutes: 130),
             Make(Provider.Codex, "me@example.com", "Pro", [(Kind.FiveHour, 35, 0.7, null), (Kind.Weekly, 85, 60, null)]),
-            Make(Provider.Cursor, "me@example.com", "Pro", [(Kind.Weekly, 70, 90, null), (Kind.Monthly, 0, 400, null)]),
+            Make(Provider.Cursor, "me@example.com", "Super", [(Kind.Weekly, 70, 90, null)]),
             Make(Provider.Antigravity, L("Default account", "默认账户"), null, [(Kind.FiveHour, 20, 3, "Gemini"), (Kind.Weekly, 96, 50, "Gemini"), (Kind.FiveHour, 0, 5, "Claude/GPT"), (Kind.Weekly, 0, 168, "Claude/GPT")]),
             Make(Provider.Kimi, L("Default account", "默认账户"), null, [(Kind.FiveHour, 42, 1.6, null), (Kind.Weekly, 58, 100, null)], minutes: 6),
             new(new(Provider.WorkBuddy, "demo", "WorkBuddy", null, true), "WorkBuddy", true, null, Failure.TokensOnly),

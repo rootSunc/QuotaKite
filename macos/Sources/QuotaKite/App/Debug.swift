@@ -88,7 +88,7 @@ enum Debug {
             row(.claude, "work@example.com", "Team", [(.fiveHour, 48, 2.4), (.weekly, 65, 73)], minutes: 0),
             row(.claude, "me@example.com", "Pro", [(.fiveHour, 0, 5), (.weekly, 33, 120)], current: false, minutes: 130),
             row(.codex, "me@example.com", "Pro", [(.fiveHour, 35, 0.7), (.weekly, 85, 60)]),
-            row(.cursor, "me@example.com", "Pro", [(.weekly, 70, 90), (.monthly, 0, 400)]),
+            row(.cursor, "me@example.com", "Super", [(.weekly, 70, 90)]),
             antigravity,
             row(.kimi, L("Default account", "默认账户"), nil, [(.fiveHour, 42, 1.6), (.weekly, 58, 100)], minutes: 6),
             row(.workBuddy, "WorkBuddy", nil, [], error: .tokensOnly),

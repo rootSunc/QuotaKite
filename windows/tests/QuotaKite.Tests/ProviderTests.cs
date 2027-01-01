@@ -57,13 +57,39 @@ public class ProviderTests
     }
 
     [Fact]
-    public void Cursor()
+    public void CursorWeeklyPlanIgnoresBillingSummary()
     {
         var period = Parse("""{"billingCycleStart":"1797800000000","billingCycleEnd":"1798404800000","planUsage":{"totalPercentUsed":70.4}}""");
-        var summary = Parse("""{"membershipType":"pro","billingCycleEnd":"2027-01-10T00:00:00.000Z","individualUsage":{"plan":{"totalPercentUsed":0}}}""");
+        var summary = Parse("""{"membershipType":"super","billingCycleEnd":"2027-01-10T00:00:00.000Z","individualUsage":{"plan":{"totalPercentUsed":0}}}""");
         var reading = CursorSource.ParseUsage(period, summary, Now);
-        Used(reading, 70.4, 0);
-        Kinds(reading, Kind.Weekly, Kind.Monthly);
+        Assert.Equal("Super", reading!.Plan);
+        Assert.Equal([new Window(Kind.Weekly, 70.4, DateTimeOffset.FromUnixTimeSeconds(1_798_404_800))], reading.Windows);
+        var incomplete = Parse("""{"billingCycleStart":"1797800000000","billingCycleEnd":"1798404800000"}""");
+        Assert.Null(CursorSource.ParseUsage(incomplete, summary, Now));
+        Assert.Null(CursorSource.ParseUsage(Parse("{}"), summary, Now));
+    }
+
+    [Fact]
+    public void CursorUltraUsesPeriodToDistinguishPlans()
+    {
+        var summary = Parse("""{"membershipType":"ultra","individualUsage":{"plan":{"totalPercentUsed":91}}}""");
+        var weekly = Parse("""{"billingCycleStart":"1797800000000","billingCycleEnd":"1798404800000","planUsage":{"totalPercentUsed":0}}""");
+        var monthly = Parse("""{"billingCycleStart":"1797800000000","billingCycleEnd":"1800478400000"}""");
+        Assert.Equal([new Window(Kind.Weekly, 0, DateTimeOffset.FromUnixTimeSeconds(1_798_404_800))], CursorSource.ParseUsage(weekly, summary, Now)!.Windows);
+        Assert.Equal([new Window(Kind.Monthly, 91, DateTimeOffset.FromUnixTimeSeconds(1_800_478_400))], CursorSource.ParseUsage(monthly, summary, Now)!.Windows);
+        Assert.Null(CursorSource.ParseUsage(null, summary, Now));
+    }
+
+    [Fact]
+    public void CursorLegacyMonthlyPlan()
+    {
+        var period = Parse("""{"billingCycleStart":"1797800000000","billingCycleEnd":"1800478400000","planUsage":{"totalPercentUsed":32}}""");
+        var summary = Parse("""{"membershipType":"pro","billingCycleEnd":"2027-01-10T00:00:00.000Z","individualUsage":{"plan":{"totalPercentUsed":18}}}""");
+        var reading = CursorSource.ParseUsage(period, summary, Now);
+        Assert.Equal("Pro", reading!.Plan);
+        Assert.Equal([new Window(Kind.Monthly, 32, DateTimeOffset.FromUnixTimeSeconds(1_800_478_400))], reading.Windows);
+        var fallback = CursorSource.ParseUsage(Parse("{}"), summary, Now);
+        Assert.Equal([new Window(Kind.Monthly, 18, At("2027-01-10T00:00:00Z"))], fallback!.Windows);
         Assert.Null(CursorSource.ParseUsage(Parse("{}"), null, Now));
     }
 

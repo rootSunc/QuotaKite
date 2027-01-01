@@ -83,7 +83,7 @@ This experimental option is off by default. When a turn fails at the quota limit
 |---|---|:---:|:---:|
 | <img src="shared/ProviderIcons/claude.png" width="20" align="absmiddle" alt="">&nbsp;**Claude** | 5-hour · Weekly | ✓ | Claude Code |
 | <img src="shared/ProviderIcons/openai.png" width="20" align="absmiddle" alt="">&nbsp;**Codex** | 5-hour · Weekly | ✓ | ✓ |
-| <img src="shared/ProviderIcons/cursor.png" width="20" align="absmiddle" alt="">&nbsp;**Grok / Cursor** | Weekly · Monthly | ✓ | ✓ |
+| <img src="shared/ProviderIcons/cursor.png" width="20" align="absmiddle" alt="">&nbsp;**Grok / Cursor** | Weekly or monthly | ✓ | ✓ |
 | <img src="shared/ProviderIcons/antigravity.png" width="20" align="absmiddle" alt="">&nbsp;**Antigravity** | 5-hour · Weekly | ✓ | Gemini (desktop) |
 | <img src="shared/ProviderIcons/copilot.png" width="20" align="absmiddle" alt="">&nbsp;**GitHub Copilot** | Monthly | ✓ | — |
 | <img src="shared/ProviderIcons/windsurf.png" width="20" align="absmiddle" alt="">&nbsp;**Windsurf**<sup>†</sup> | Daily · Weekly · Monthly | — | — |
@@ -97,7 +97,7 @@ This experimental option is off by default. When a turn fails at the quota limit
 
 Keep the Antigravity desktop app open to count Gemini tokens. QuotaKite checks its local service for changes. Older conversations may be missing, and CLI usage is excluded.
 
-Quotas vary by plan. Grok and Cursor share a weekly quota on newer plans.
+Quotas vary by plan. Grok and Cursor share a weekly quota on newer plans. Legacy Cursor plans reset monthly.
 
 † We’ve tested the marked tools and Windows sign-in detection with sample data only.
 
