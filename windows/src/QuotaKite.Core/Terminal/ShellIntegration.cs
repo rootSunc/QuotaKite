@@ -7,12 +7,15 @@ public sealed class ShellIntegration(string profile)
     private const string Start = "\r\n# >>> QuotaKite terminal >>>\r\n";
     private const string End = "# <<< QuotaKite terminal <<<\r\n";
 
-    public bool Installed
+    private const string Version = "# v2\r\n";
+    public bool Installed => Contents.Contains(Start, StringComparison.Ordinal);
+    public bool NeedsUpdate => Installed && !Contents.Contains(Start + Version, StringComparison.Ordinal);
+    private string Contents
     {
         get
         {
-            try { return File.Exists(profile) && File.ReadAllText(profile).Contains(Start, StringComparison.Ordinal); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+            try { return File.Exists(profile) ? File.ReadAllText(profile) : ""; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
         }
     }
 
@@ -25,7 +28,7 @@ public sealed class ShellIntegration(string profile)
                     $tool = Get-Command {{name}} -CommandType Application -ErrorAction Stop | Select-Object -First 1
                     if ($MyInvocation.ExpectingInput) {
                         $input | & $tool.Source @args
-                    } elseif ($args.Count -le 1 -and $tool.Extension -eq '.exe' -and (Test-Path -LiteralPath {{path}})) {
+                    } elseif ($args.Count -le {{(name == "opencode" ? 2 : 1)}} -and $tool.Extension -eq '.exe' -and (Test-Path -LiteralPath {{path}})) {
                         & {{path}} {{name}} $tool.Source @args
                     } else {
                         & $tool.Source @args
@@ -33,7 +36,7 @@ public sealed class ShellIntegration(string profile)
                 }
             }
             """;
-        return Start + (Function("claude") + "\n" + Function("codex")).ReplaceLineEndings("\r\n") + "\r\n" + End;
+        return Start + Version + string.Join("\n", TerminalAgent.Commands.Select(Function)).ReplaceLineEndings("\r\n") + "\r\n" + End;
     }
 
     public static string Edit(string text, string binary, bool install)

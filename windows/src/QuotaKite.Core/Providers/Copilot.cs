@@ -1,6 +1,6 @@
 namespace QuotaKite;
 
-/// `gh` 自带多用户，逐个取 token 查询。
+/// Use each GitHub CLI identity without changing the active gh login.
 public sealed class CopilotSource : Source
 {
     public override TimeSpan MaxAge => TimeSpan.FromMinutes(30);
@@ -39,11 +39,16 @@ public sealed class CopilotSource : Source
         return (users, active);
     }
 
+    public static string? Token(Account account, string gh)
+    {
+        var token = Tool.Run(gh, ["auth", "token", "--hostname", "github.com", "--user", account.Id], TimeSpan.FromSeconds(15));
+        return token?.Status == 0 && token.Text.Trim() is { Length: > 0 } secret ? secret : null;
+    }
+
     public override FetchResult Remote(Account account)
     {
         if (Tool.Find("gh") is not { } gh) return Failure.MissingTool("gh");
-        var token = Tool.Run(gh, ["auth", "token", "--hostname", "github.com", "--user", account.Id], TimeSpan.FromSeconds(15));
-        if (token?.Status != 0 || token.Text.Trim() is not { Length: > 0 } secret) return Failure.SignedOut;
+        if (Token(account, gh) is not { } secret) return Failure.SignedOut;
         var response = Http.Send("https://api.github.com/copilot_internal/user", Http.Bearer(secret));
         if (response.Status == 404) return new(null, Failure.NoCopilot, TimeSpan.FromDays(1));
         return response.Status != 200 ? Http.Problem(response) : FetchResult.Of(ParseUsage(Parse(response.Body), DateTimeOffset.UtcNow));

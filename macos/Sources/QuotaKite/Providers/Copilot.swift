@@ -1,6 +1,6 @@
 import Foundation
 
-/// `gh` 自带多用户，逐个取 token 查询。
+/// Use each GitHub CLI identity without changing the active gh login.
 struct CopilotSource: Source {
     var watched: [String] { [] }
     var maxAge: TimeInterval { 1800 }
@@ -34,12 +34,15 @@ struct CopilotSource: Source {
         return (users, active)
     }
 
+    static func token(_ account: Account, gh: String) -> String? {
+        guard let result = Tool.run(gh, ["auth", "token", "--hostname", "github.com", "--user", account.id], timeout: 15), result.status == 0,
+              let token = String(data: result.output, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty else { return nil }
+        return token
+    }
+
     func remote(_ account: Account) -> FetchResult {
         guard let gh = Tool.find("gh") else { return .failed(.missingTool("gh")) }
-        guard let result = Tool.run(gh, ["auth", "token", "--hostname", "github.com", "--user", account.id], timeout: 15), result.status == 0,
-              let token = String(data: result.output, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty else {
-            return .failed(.signedOut)
-        }
+        guard let token = Self.token(account, gh: gh) else { return .failed(.signedOut) }
         let response = HTTP.send("https://api.github.com/copilot_internal/user", headers: ["Authorization": "Bearer " + token, "Accept": "application/json"])
         if response.status == 404 { return .failed(.noCopilot, retryAfter: 86400) }
         guard response.status == 200 else { return HTTP.failure(response) }

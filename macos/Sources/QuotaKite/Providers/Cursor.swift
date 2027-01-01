@@ -15,6 +15,13 @@ final class CursorSource: Source {
 
     static func currentToken() -> String? { read("cursor-access-token", nil) }
 
+    static func terminalToken(_ account: Account) -> String? {
+        guard account.provider == .cursor, account.isTerminalAccount,
+              let token = account.isCurrent ? currentToken() : read(service, account.id),
+              subject(token) == account.id else { return nil }
+        return token
+    }
+
     private static func read(_ service: String, _ account: String?) -> String? {
         let result = Tool.run("/usr/bin/security", ["find-generic-password", "-s", service] + (account.map { ["-a", $0] } ?? []) + ["-w"], timeout: 60)
         guard let result, result.status == 0 else { return nil }

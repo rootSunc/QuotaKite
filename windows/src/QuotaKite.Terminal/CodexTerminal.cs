@@ -14,8 +14,8 @@ internal sealed class CodexTerminal : IDisposable
     private readonly CancellationTokenSource stop = new();
     private readonly TaskCompletionSource<string?> ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly string cwd = Environment.CurrentDirectory;
-    private volatile Handoff.Checkpoint? failure;
-    public Handoff.Checkpoint? Checkpoint => failure;
+    private volatile SessionTurn? observed;
+    public SessionTurn? Turn => observed;
     private bool running;
 
     public void Dispose()
@@ -99,23 +99,30 @@ internal sealed class CodexTerminal : IDisposable
                 if (method == "thread/started" || method == null && id == 2)
                 {
                     var thread = Obj((result ?? parameters)?["thread"]);
-                    if (thread?["parentThreadId"] == null && Str(thread?["id"]) is { } tid && Str(thread?["path"]) is { } path &&
+                    var child = thread?["parentThreadId"] != null || Obj(thread?["source"])?["subAgent"] != null;
+                    if (!child && Str(thread?["id"]) is { } tid && Str(thread?["path"]) is { } path &&
                         Str(thread?["cwd"]) is { } dir && Handoff.SameDirectory(dir, cwd))
                     {
                         if (id == 2)
                         {
                             if (tid == from?.Id || Str(thread?["forkedFromId"]) != from?.Id) throw new IOException();
-                            attached = true;
                             ready.TrySetResult(tid);
                         }
-                        if (root == null || id == 2) root = new(tid, path, true);
+                        if (root?.Id != tid || id == 2)
+                        {
+                            observed = null;
+                            root = new(tid, path, true);
+                            attached = id == 2;
+                        }
                     }
                     else if (id == 2) throw new IOException();
+                    else if (!child) { root = null; observed = null; }
                 }
+                if (method == "thread/closed" && Str(parameters?["threadId"]) == root?.Id) { root = null; observed = null; }
                 if (root == null) continue;
+                observed = SessionTurn.Codex(evt, root, observed);
                 if (method == "thread/status/changed" && Str(parameters?["threadId"]) == root.Id && Str(Obj(parameters?["status"])?["type"]) == "active")
                 {
-                    failure = null;
                     // A new rollout doesn't exist on disk until the first turn starts.
                     if (!attached)
                     {
@@ -124,12 +131,12 @@ internal sealed class CodexTerminal : IDisposable
                     }
                 }
                 if (id == 3 && evt["error"] != null) attached = false;
-                if (Handoff.CodexFailure(evt, root.Id)) failure = root;
             }
         }
         catch (Exception e) when (e is IOException or WebSocketException or OperationCanceledException or InvalidOperationException)
         {
             ready.TrySetException(e);
         }
+        finally { observed = null; }
     }
 }

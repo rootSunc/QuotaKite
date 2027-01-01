@@ -24,18 +24,26 @@ public sealed class CursorSource : Source
         return Make(Value("accessToken"), () => Value("cachedEmail"));
     }
 
+    public static string? TerminalToken(Account account)
+    {
+        if (account.Provider != Provider.Cursor || !account.IsTerminalAccount) return null;
+        var token = account.IsCurrent ? Cli()?.Token : Credentials.Read(Target(account.Id));
+        return Str(JwtClaims(token)?["sub"]) == account.Id ? token : null;
+    }
+
     public static bool HasCliLogin => Cli() != null;
     private static string Target(string id) => Paths.StorageName + "/cursor/" + id;
 
-    /// 保存 CLI 当前的登录，返回账户
+    /// Preserve the active CLI login for later use.
     public static SavedLogin? SaveCurrent() => Cli() is { } login && Credentials.Save(Target(login.Id), login.Token) ? new(login.Id, login.Email) : null;
     public static void DeleteSaved(string id) => Credentials.Delete(Target(id));
 
     public override IEnumerable<Account> Discover(Settings settings)
     {
-        var current = new[] { Cli(), App() }.OfType<Login>().DistinctBy(login => login.Id).ToList();
+        var cli = Cli();
+        var current = new[] { cli, App() }.OfType<Login>().DistinctBy(login => login.Id).ToList();
         foreach (var login in current) tokens[login.Id] = login.Token;
-        var found = current.Select(login => new Account(Provider.Cursor, login.Id, login.Email, null, true)).ToList();
+        var found = current.Select(login => new Account(Provider.Cursor, login.Id, login.Email, null, true, IsDesktop: login != cli)).ToList();
         foreach (var saved in settings.Cursor.Where(saved => current.All(login => login.Id != saved.Id)))
         {
             if (Credentials.Read(Target(saved.Id)) is { } token) tokens[saved.Id] = token; else tokens.TryRemove(saved.Id, out _);
