@@ -31,6 +31,7 @@ for key in CFBundleShortVersionString CFBundleVersion; do
     test "$(plutil -extract "$key" raw "$app/Contents/Info.plist")" = "$version"
 done
 cmp "$app_icon" "$app/Contents/Resources/AppIcon.icns"
+cmp "$source_icons/../opencode-switch.mjs" "$app/Contents/Resources/opencode-switch.mjs"
 for icon in "$source_icons"/*.png; do
     cmp "$icon" "$app/Contents/Resources/ProviderIcons/$(basename "$icon")"
 done

@@ -11,6 +11,7 @@ let package = Package(
                 .copy("../../Resources/AppIcon.icns"),
                 // Link the parent so SwiftPM copies the actual icon directory into the bundle.
                 .copy("../../Resources/Shared/ProviderIcons"),
+                .copy("../../Resources/Shared/opencode-switch.mjs"),
             ],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),

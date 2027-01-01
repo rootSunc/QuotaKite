@@ -5,6 +5,7 @@
     <DebugType>none</DebugType>
   </PropertyGroup>
   <ItemGroup>
+    <Content Include="../../../shared/opencode-switch.mjs" Link="opencode-switch.mjs" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../QuotaKite.Core/QuotaKite.Core.csproj" />
     <Using Include="QuotaKite.Text" Static="true" />
   </ItemGroup>

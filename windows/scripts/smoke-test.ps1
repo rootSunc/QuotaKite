@@ -16,6 +16,7 @@ function Running { @(Get-Process QuotaKite -ErrorAction SilentlyContinue) }
 Install
 Check (Test-Path $exe) 'app is installed for the current user'
 Check (Test-Path "$folder\QuotaKite.Terminal.exe") 'terminal launcher is installed'
+Check (Test-Path "$folder\opencode-switch.mjs") 'OpenCode session plugin is installed'
 Check ((Get-Item $exe).VersionInfo.ProductVersion.StartsWith($version)) "app version is $version"
 Check (Test-Path "$folder\claude-plugin\.claude-plugin\plugin.json") 'Claude Code plugin is included'
 Check ((Get-Content "$folder\claude-plugin\.claude-plugin\plugin.json" -Raw | ConvertFrom-Json).name -eq 'quotakite') 'plugin name matches the app'
