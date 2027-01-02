@@ -49,7 +49,8 @@ TokenLog[] one = [all[0] with { Files = () => [Path.Combine(root, "claude", "0",
 var cases = JsonSerializer.Deserialize<QuotaCase[]>(File.ReadAllText("benches/fixtures/windows.json"))!;
 if (args is [_, "--compat", var stage])
 {
-    if (mixed) TokenReplay.Run(stage, root, all, now);
+    if (stage == "providers") ProviderReplay.Run(root, now);
+    else if (mixed) TokenReplay.Run(stage, root, all, now);
     else Compatibility.Run(stage, root, all, now, cases);
     return;
 }

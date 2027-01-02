@@ -1,4 +1,4 @@
-//! Single-owner scheduler. A host runs one local scan and one remote query
+//! Single-owner scheduler. A host runs one local scan and bounded remote queries
 //! concurrently, then posts their results back with the original tickets.
 use crate::model::{Account, Cache, Failure, Platform, Provider, Reading, Row, Time};
 use crate::settings::{Seen, Settings};
@@ -94,7 +94,7 @@ pub struct Scheduler {
     pending: BTreeMap<Provider, Pending>,
     local: Option<(Provider, u64)>,
     queue: VecDeque<Account>,
-    remote: Option<Query>,
+    remote: BTreeMap<u64, Account>,
     quiet_until: Option<Time>,
     serial: u64,
     timer: Option<Time>,
@@ -114,7 +114,7 @@ impl Scheduler {
             pending: BTreeMap::new(),
             local: None,
             queue: VecDeque::new(),
-            remote: None,
+            remote: BTreeMap::new(),
             quiet_until: None,
             serial: 0,
             timer: None,
@@ -217,10 +217,7 @@ impl Scheduler {
         if trigger == Trigger::Event {
             if p == Provider::Antigravity
                 && (self.quiet_until.is_some_and(|t| t > now)
-                    || self
-                        .remote
-                        .as_ref()
-                        .is_some_and(|q| q.account.provider == p)
+                    || self.remote.values().any(|a| a.provider == p)
                     || self.queue.iter().any(|a| a.provider == p))
             {
                 return;
@@ -240,6 +237,9 @@ impl Scheduler {
             work.paths = None;
         } else if let (Some(paths), Some(path)) = (&mut work.paths, path) {
             paths.insert(path);
+            if paths.len() > 1024 {
+                work.paths = None;
+            }
         }
     }
 
@@ -347,14 +347,12 @@ impl Scheduler {
         }
         let valid = |a: &Account| a.provider != p || accounts.contains(a);
         self.queue.retain(&valid);
-        if self.remote.as_ref().is_some_and(|q| !valid(&q.account)) {
-            self.remote = None;
-        }
+        self.remote.retain(|_, a| valid(a));
         for a in &accounts {
             let key = a.key(platform);
             if self.settings.hidden.contains(&key)
                 || self.queue.contains(a)
-                || self.remote.as_ref().is_some_and(|q| q.account == *a)
+                || self.remote.values().any(|account| account == a)
                 || self
                     .blocked
                     .get(&key)
@@ -384,10 +382,17 @@ impl Scheduler {
     }
 
     pub fn next_query(&mut self) -> Option<Query> {
-        if self.remote.is_some() {
+        if !self.remote.is_empty() {
             return None;
         }
-        while let Some(account) = self.queue.pop_front() {
+        self.next_matching(|_| true)
+    }
+
+    /// The host reserves independent slots for CLI processes and HTTP.
+    /// Skipping a busy transport preserves the order of its pending accounts.
+    pub fn next_matching(&mut self, available: impl Fn(Provider) -> bool) -> Option<Query> {
+        while let Some(index) = self.queue.iter().position(|a| available(a.provider)) {
+            let account = self.queue.remove(index)?;
             if self
                 .settings
                 .hidden
@@ -400,7 +405,7 @@ impl Scheduler {
                 id: self.serial,
                 account,
             };
-            self.remote = Some(q.clone());
+            self.remote.insert(q.id, q.account.clone());
             return Some(q);
         }
         None
@@ -412,14 +417,10 @@ impl Scheduler {
         result: Result<Reading, (Failure, Option<Span>)>,
         now: Time,
     ) -> bool {
-        if self
-            .remote
-            .as_ref()
-            .is_none_or(|r| r.id != q.id || r.account != q.account)
-        {
+        if self.remote.get(&q.id) != Some(&q.account) {
             return false;
         }
-        self.remote = None;
+        self.remote.remove(&q.id);
         if q.account.provider == Provider::Antigravity {
             self.quiet_until = Some(now + Span::seconds(3));
         }
@@ -454,12 +455,6 @@ impl Scheduler {
         if self.local.is_some_and(|(p, _)| p == provider) {
             self.local = None;
         }
-        if self
-            .remote
-            .as_ref()
-            .is_some_and(|q| q.account.provider == provider)
-        {
-            self.remote = None;
-        }
+        self.remote.retain(|_, a| a.provider != provider);
     }
 }

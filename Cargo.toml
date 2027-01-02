@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/qk-core", "crates/qk-terminal", "crates/qk-macos", "crates/qk-windows"]
+members = ["crates/qk-core", "crates/qk-providers", "crates/qk-terminal", "crates/qk-macos", "crates/qk-windows"]
 resolver = "3"
 
 [workspace.package]

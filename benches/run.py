@@ -5,6 +5,7 @@ python3 benches/run.py --large         # 3,000 files, 6 GB
 python3 benches/run.py --mixed --large # 1 GB for each of the six formats
 python3 benches/run.py --smoke         # short CI run, same correctness checks
 cargo test -p qk-core --test native -- --ignored  # native / Rust / native rollback after build
+cargo test -p qk-providers --test native -- --ignored  # Swift and .NET quota parsers
 python3 benches/terminal.py            # one and five mock sessions
 python3 benches/panels.py --startups   # AppKit, 50 launches per implementation
 
@@ -30,6 +31,14 @@ Pass --data-root DIR to read one cached snapshot from the QuotaKite or QuotaBar
 folder inside DIR. This does not discover logins, query providers or write files.
 Use an isolated copy for comparisons. The reference apps do not share the Rust
 writer lock, so never run multiple writers on the same profile.
+
+qk-refresh --offline ROOT discovers accounts and quota data in a test profile
+under ROOT/home, ROOT/local and ROOT/roaming. It skips OS credentials, CLI
+execution and network access. The smoke tests never require live access.
+qk-refresh --live uses native sign-ins, provider endpoints and official CLIs,
+which may update their own credentials and caches. Add --tokens for one token
+refresh or --watch for a quota stream. Send open, refresh, wake or quit on
+stdin. EOF stops the stream. Only --save writes QuotaKite settings and data.
 """
 import argparse
 from collections import defaultdict

@@ -25,7 +25,9 @@ struct QuotaCase: Decodable {
 }
 let cases = try JSONDecoder().decode([QuotaCase].self, from: Data(contentsOf: URL(fileURLWithPath: "benches/fixtures/windows.json")))
 if args.count == 4 && args[2] == "--compat" {
-    if mixed {
+    if args[3] == "providers" {
+        try providerReplay(root, now: now)
+    } else if mixed {
         try tokenReplay(args[3], root: root, logs: all, now: now)
     } else {
         try compatibility(args[3], root: root, logs: all, now: now, cases: cases)

@@ -272,6 +272,18 @@ impl Reading {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
+    MissingTool(&'static str),
+    SignedOut,
+    QueryFailed,
+    Timeout,
+    BadFormat,
+    Offline,
+    Limited,
+    TooFrequent,
+    NoCopilot,
+    NoPlan,
+    Renew(&'static str),
+    Status(u16),
     TokensOnly,
     Failed,
 }
@@ -345,7 +357,10 @@ impl<'a> Summary<'a> {
         result.ending.sort_by_key(|w| w.resets_at);
         result.problem = if rows.iter().any(|r| r.stale) || windows().any(|w| w.expired(now)) {
             Some(Problem::Refresh)
-        } else if rows.iter().any(|r| r.error == Some(Failure::Failed)) {
+        } else if rows
+            .iter()
+            .any(|r| r.error.is_some_and(|e| e != Failure::TokensOnly))
+        {
             Some(Problem::Failed)
         } else {
             None

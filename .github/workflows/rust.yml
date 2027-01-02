@@ -42,6 +42,8 @@ jobs:
         run: python benches/run.py --skip-build --mixed --smoke
       - name: Verify native rules and checkpoint rollback
         run: cargo test --locked -p qk-core --test native -- --ignored
+      - name: Compare quota responses with the original parsers
+        run: cargo test --locked -p qk-providers --test native -- --ignored
       - name: Check single and concurrent terminal sessions
         run: python benches/terminal.py --smoke
       - name: Exercise AppKit panels
