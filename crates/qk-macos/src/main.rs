@@ -2,8 +2,8 @@
 mod app;
 
 #[cfg(target_os = "macos")]
-fn main() {
-    app::run();
+fn main() -> std::io::Result<()> {
+    app::run()
 }
 
 #[cfg(not(target_os = "macos"))]

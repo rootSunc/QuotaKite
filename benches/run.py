@@ -3,6 +3,7 @@
 python3 benches/run.py                 # 3,000 files, 93.75 MiB
 python3 benches/run.py --large         # 3,000 files, 6 GB
 python3 benches/run.py --smoke         # short CI run, same correctness checks
+cargo test -p qk-core --test native -- --ignored  # native / Rust / native rollback after build
 python3 benches/terminal.py            # one and five mock sessions
 python3 benches/panels.py --startups   # AppKit, 50 launches per implementation
 
@@ -18,6 +19,10 @@ The standalone qk-replay command accepts a folder with claude/ and codex/
 subdirectories. It scans the last 30 local days and prints only daily totals.
 The native qk-macos and qk-windows previews use sample accounts and support
 --zh and --empty. Open a preview from its tray item and use Quit to exit.
+Pass --data-root DIR to read one cached snapshot from the QuotaKite or QuotaBar
+folder inside DIR. This does not discover logins, query providers or write files.
+Use an isolated copy for comparisons. The reference apps do not share the Rust
+writer lock, so never run multiple writers on the same profile.
 """
 import argparse
 from collections import defaultdict

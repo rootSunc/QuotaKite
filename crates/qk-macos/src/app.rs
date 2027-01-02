@@ -2,15 +2,14 @@ use objc2::rc::{Retained, autoreleasepool};
 use objc2::{AnyThread, DefinedClass, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::*;
 use objc2_foundation::{MainThreadMarker, NSData, NSObject, NSPoint, NSRect, NSSize, NSString};
-use qk_core::demo::{BARS, CLAUDE_ICON, CODEX_ICON, DETAIL, EN, Labels, ZH};
+use qk_core::{model::Level, panel::Panel};
 use std::cell::{OnceCell, RefCell};
 use std::io::{self, Write};
 use std::time::Instant;
 
 struct State {
     panel: RefCell<Option<Retained<NSPanel>>>,
-    labels: Labels,
-    empty: bool,
+    data: Panel,
     controls: bool,
     chart: OnceCell<Retained<NSImage>>,
 }
@@ -46,10 +45,12 @@ define_class!(
 
         #[unsafe(method(expand:))]
         fn expand(&self, sender: &NSButton) {
-            if let Some(view) = sender.window().and_then(|w| w.contentView()).and_then(|v| v.viewWithTag(1)) {
+            let tag = sender.tag();
+            if let Some(view) = sender.window().and_then(|w| w.contentView()).and_then(|v| v.viewWithTag(tag - 1)) {
                 let was_hidden = view.isHidden();
                 view.setHidden(!was_hidden);
-                sender.setTitle(&NSString::from_str(if was_hidden { "▾  Claude" } else { "▸  Claude" }));
+                let row = &self.ivars().data.rows[(tag / 2 - 1) as usize];
+                sender.setTitle(&NSString::from_str(&row.title(was_hidden)));
             }
         }
 
@@ -64,8 +65,8 @@ fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
     NSRect::new(NSPoint::new(x, y), NSSize::new(w, h))
 }
 
-/// The preview data is constant, so one bitmap is valid across panel openings.
-fn chart() -> Retained<NSImage> {
+/// Keep one bitmap for the lifetime of the snapshot.
+fn chart(bars: [u8; 14]) -> Retained<NSImage> {
     let size = NSSize::new(320., 44.);
     // SAFETY: AppKit allocates the backing store. The RGBA format has four
     // eight-bit components, with a row stride chosen by AppKit.
@@ -78,7 +79,7 @@ fn chart() -> Retained<NSImage> {
     NSGraphicsContext::saveGraphicsState_class();
     NSGraphicsContext::setCurrentContext(Some(&context));
     NSColor::controlAccentColor().setFill();
-    for (i, height) in BARS.into_iter().enumerate() {
+    for (i, height) in bars.into_iter().enumerate() {
         let bar = rect(i as f64 * 46., 0., 38., f64::from(height) * 2.);
         NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(bar, 6., 6.).fill();
     }
@@ -93,7 +94,8 @@ impl Controller {
     fn panel(&self) -> Retained<NSPanel> {
         let mtm = self.mtm();
         let state = self.ivars();
-        let h = if state.empty { 96. } else { 246. };
+        let data = &state.data;
+        let h = f64::from(data.height());
         let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
             NSPanel::alloc(mtm),
             rect(0., 0., 360., h),
@@ -124,52 +126,60 @@ impl Controller {
             let button = NSButton::initWithFrame(NSButton::alloc(mtm), frame);
             button.setTitle(&NSString::from_str(text));
             button.setBordered(false);
-            if action == sel!(expand:) {
-                button.setTag(2);
-            }
             // SAFETY: both selectors below are defined on this controller.
             unsafe {
                 button.setTarget(Some(self));
                 button.setAction(Some(action));
             }
             view.addSubview(&button);
+            button
         };
-        label(state.labels.title, 18., h - 34., 250., true);
-        button(
-            state.labels.quit,
-            rect(284., h - 38., 62., 28.),
-            sel!(quit:),
-        );
-        if state.empty {
-            label(state.labels.empty, 18., 18., 300., false);
+        label(data.labels.title, 18., h - 34., 250., true);
+        button(data.labels.quit, rect(284., h - 38., 62., 28.), sel!(quit:));
+        if data.rows.is_empty() {
+            label(data.labels.empty, 18., 18., 300., false);
             return panel;
         }
-        for (bytes, y) in [(CLAUDE_ICON, 182.), (CODEX_ICON, 122.)] {
+        for (i, row) in data.rows.iter().enumerate() {
+            let bytes = row.icon();
+            let y = h - 64. - i as f64 * f64::from(data.stride());
             let image =
                 NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(bytes)).unwrap();
             image.setSize(NSSize::new(22., 22.));
             let icon = NSImageView::imageViewWithImage(&image, mtm);
             icon.setFrame(rect(18., y, 22., 22.));
             view.addSubview(&icon);
+            let tag = 2 * i as isize + 1;
+            button(
+                &row.title(false),
+                rect(43., y - 3., 134., 28.),
+                sel!(expand:),
+            )
+            .setTag(tag + 1);
+            let value = label(&row.value, 300., y - 1., 54., true);
+            match row.level {
+                Level::High => value.setTextColor(Some(&NSColor::systemOrangeColor())),
+                Level::Critical => value.setTextColor(Some(&NSColor::systemRedColor())),
+                Level::Normal => {}
+            }
+            let details = label(&row.detail, 22., y - 21., 330., false);
+            details.setTag(tag);
+            details.setTextColor(Some(&NSColor::secondaryLabelColor()));
+            details.setHidden(true);
         }
-        button("▸  Claude", rect(43., 179., 80., 28.), sel!(expand:));
-        label("65%", 308., 181., 45., true);
-        let details = label(DETAIL, 22., 155., 330., false);
-        details.setTag(1);
-        details.setTextColor(Some(&NSColor::secondaryLabelColor()));
-        details.setHidden(true);
-        label("Codex", 56., 121., 150., true);
-        label("85%", 308., 121., 45., true).setTextColor(Some(&NSColor::systemOrangeColor()));
-        label(state.labels.usage, 18., 78., 310., false)
+        if !data.show_usage {
+            return panel;
+        }
+        label(data.labels.usage, 18., 78., 310., false)
             .setTextColor(Some(&NSColor::secondaryLabelColor()));
         if !state.controls {
-            let image = state.chart.get_or_init(chart);
+            let image = state.chart.get_or_init(|| chart(data.bars));
             let graph = NSImageView::imageViewWithImage(image, mtm);
             graph.setFrame(rect(20., 20., 320., 44.));
             view.addSubview(&graph);
             return panel;
         }
-        for (i, height) in BARS.into_iter().enumerate() {
+        for (i, height) in data.bars.into_iter().enumerate() {
             let bar = NSBox::initWithFrame(
                 NSBox::alloc(mtm),
                 rect(20. + 23. * i as f64, 20., 19., height as f64),
@@ -210,7 +220,7 @@ impl Controller {
                 let panel = self.panel();
                 panel.display();
                 let elapsed = start.elapsed().as_nanos();
-                if !self.ivars().empty {
+                if !self.ivars().data.rows.is_empty() {
                     let detail = panel.contentView().unwrap().viewWithTag(1).unwrap();
                     assert!(detail.isHidden());
                     if command == "hold" {
@@ -237,15 +247,14 @@ impl Controller {
     }
 }
 
-pub fn run() {
+pub fn run() -> io::Result<()> {
     let mtm = MainThreadMarker::new().unwrap();
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     let flag = |name| std::env::args().any(|a| a == name);
     let state = State {
         panel: RefCell::new(None),
-        labels: if flag("--zh") { ZH } else { EN },
-        empty: flag("--empty"),
+        data: Panel::from_args()?,
         controls: flag("--controls"),
         chart: OnceCell::new(),
     };
@@ -254,11 +263,7 @@ pub fn run() {
     let controller: Retained<Controller> = unsafe { msg_send![super(object), init] };
     let item = NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
     let button = item.button(mtm).unwrap();
-    button.setTitle(&NSString::from_str(if flag("--empty") {
-        "QK"
-    } else {
-        "▂▅ 85%"
-    }));
+    button.setTitle(&NSString::from_str(&controller.ivars().data.status_title()));
     // SAFETY: the target lives through the entire event loop.
     unsafe {
         button.setTarget(Some(&controller));
@@ -271,4 +276,5 @@ pub fn run() {
         app.run();
     }
     NSStatusBar::systemStatusBar().removeStatusItem(&item);
+    Ok(())
 }

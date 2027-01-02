@@ -1,9 +1,10 @@
 //! Offline replay of Claude and Codex session logs. No account discovery or network I/O.
+use crate::model::{Platform, Provider, Time};
 use chrono::{DateTime, Days, Local, NaiveDate, Utc};
 use memchr::{memchr_iter, memmem};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -18,8 +19,11 @@ pub enum Source {
 }
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Tokens {
+    #[serde(rename = "New", alias = "new")]
     pub new: u64,
+    #[serde(rename = "Cached", alias = "cached")]
     pub cached: u64,
 }
 
@@ -129,27 +133,11 @@ pub fn parse(source: Source, line: &[u8]) -> Option<Sample<'_>> {
     })
 }
 
-#[derive(Default, Serialize, Deserialize)]
-struct Cursor {
-    offset: u64,
-    last: Option<i64>,
-    key: String,
-    counts: Tokens,
-}
-
-#[derive(Default, Serialize, Deserialize)]
-pub struct Stats {
-    pub days: BTreeMap<NaiveDate, [Tokens; 2]>,
-    files: HashMap<String, Cursor>,
-}
-
-impl Stats {
-    pub fn file_count(&self) -> usize {
-        self.files.len()
-    }
-}
+use crate::history::Cursor;
+pub use crate::history::Stats;
 
 pub struct Scanner {
+    platform: Platform,
     oldest: NaiveDate,
     buffer: Vec<u8>,
     markers: [memmem::Finder<'static>; 2],
@@ -157,7 +145,12 @@ pub struct Scanner {
 
 impl Scanner {
     pub fn new(today: NaiveDate) -> Self {
+        Self::for_platform(today, Platform::NATIVE)
+    }
+
+    pub fn for_platform(today: NaiveDate, platform: Platform) -> Self {
         Self {
+            platform,
             oldest: today
                 .checked_sub_days(Days::new(29))
                 .unwrap_or(NaiveDate::MIN),
@@ -171,12 +164,26 @@ impl Scanner {
 
     /// The replay root contains one subdirectory per source. Only visit regular files.
     pub fn scan(&mut self, root: &Path, stats: &mut Stats) -> io::Result<()> {
+        self.scan_until(root, stats, || false)
+    }
+
+    /// Cancellation is checked between files and input blocks. Earlier files
+    /// stay committed, and the interrupted file retains its previous offset.
+    pub fn scan_until(
+        &mut self,
+        root: &Path,
+        stats: &mut Stats,
+        mut cancelled: impl FnMut() -> bool,
+    ) -> io::Result<()> {
         for (dir, source) in [("claude", Source::Claude), ("codex", Source::Codex)] {
             let folder = root.join(dir);
             if folder.is_dir() && !folder.is_symlink() {
                 let mut pending = vec![folder];
                 while let Some(dir) = pending.pop() {
                     for entry in fs::read_dir(dir)? {
+                        if cancelled() {
+                            return Err(io::ErrorKind::Interrupted.into());
+                        }
                         let entry = entry?;
                         let kind = entry.file_type()?;
                         let path = entry.path();
@@ -185,7 +192,7 @@ impl Scanner {
                         } else if kind.is_file()
                             && path.extension().is_some_and(|ext| ext == "jsonl")
                         {
-                            self.scan_path(path, source, stats)?;
+                            self.scan_file(path, source, stats, &mut cancelled)?;
                         }
                     }
                 }
@@ -200,21 +207,42 @@ impl Scanner {
         source: Source,
         stats: &mut Stats,
     ) -> io::Result<()> {
+        self.scan_file(path, source, stats, &mut || false)
+    }
+
+    fn scan_file(
+        &mut self,
+        path: PathBuf,
+        source: Source,
+        stats: &mut Stats,
+        cancelled: &mut impl FnMut() -> bool,
+    ) -> io::Result<()> {
         let metadata = path.symlink_metadata()?;
         if !metadata.is_file()
             || DateTime::<Local>::from(metadata.modified()?).date_naive() < self.oldest
         {
             return Ok(());
         }
-        #[cfg(unix)]
-        let id = {
-            use std::os::unix::fs::MetadataExt;
-            format!("{}:{}", metadata.dev(), metadata.ino())
-        };
-        #[cfg(not(unix))]
-        let id = {
-            use sha2::{Digest, Sha256};
-            format!("{:x}", Sha256::digest(path.to_string_lossy().as_bytes()))[..16].to_owned()
+        let id = match self.platform {
+            #[cfg(unix)]
+            Platform::Mac => {
+                use std::os::unix::fs::MetadataExt;
+                metadata.ino().to_string()
+            }
+            #[cfg(not(unix))]
+            Platform::Mac => {
+                return Err(io::Error::other(
+                    "Scanning a Mac checkpoint requires inode support",
+                ));
+            }
+            Platform::Windows => {
+                use sha2::{Digest, Sha256};
+                let full = std::path::absolute(&path)?;
+                let text = full
+                    .to_str()
+                    .ok_or_else(|| io::Error::other("Invalid path"))?;
+                format!("{:x}", Sha256::digest(text.as_bytes()))[..16].to_owned()
+            }
         };
         if stats
             .files
@@ -225,9 +253,10 @@ impl Scanner {
         }
 
         let mut file = File::open(path)?;
-        let cursor = stats.files.entry(id).or_default();
+        let cursor = stats.files.get(&id).cloned().unwrap_or_default();
+        let modified = Time::from(metadata.modified()?);
         let (start, counted) = if metadata.len() < cursor.offset {
-            (0, cursor.last)
+            (0, cursor.at)
         } else {
             (cursor.offset, None)
         };
@@ -237,10 +266,10 @@ impl Scanner {
         let index = source as usize;
         let mut pending = BTreeMap::<NaiveDate, Tokens>::new();
         // Keep the checkpoint unchanged on a failed read.
-        let mut last = cursor.last;
-        let mut key = cursor.key.clone();
-        let mut counts = cursor.counts;
-        let bytes = complete_lines(input, &mut self.buffer, |line| {
+        let mut last = cursor.at;
+        let mut key = cursor.key.unwrap_or_default();
+        let mut counts = cursor.tokens;
+        let bytes = complete_lines(input, &mut self.buffer, cancelled, |line| {
             if self.markers[index].find(line).is_none() {
                 return;
             }
@@ -248,7 +277,8 @@ impl Scanner {
                 return;
             };
             let day = sample.time.with_timezone(&Local).date_naive();
-            let at = sample.time.timestamp();
+            // Both reference log readers drop fractional seconds.
+            let at = Time::from_timestamp(sample.time.timestamp(), 0).unwrap();
             if day < self.oldest || counted.is_some_and(|t| at <= t) {
                 return;
             }
@@ -268,21 +298,32 @@ impl Scanner {
                 pending.entry(day).or_default().add(added);
             }
         })?;
-        *cursor = Cursor {
-            offset: start + bytes,
-            last,
-            key,
-            counts,
-        };
+        stats.files.insert(
+            id,
+            Cursor {
+                offset: start + bytes,
+                modified,
+                at: last,
+                key: (!key.is_empty()).then_some(key),
+                tokens: counts,
+            },
+        );
+        let provider = [Provider::Claude, Provider::Codex][index];
         for (day, delta) in pending {
-            stats.days.entry(day).or_default()[index].add(delta);
+            stats
+                .days
+                .entry(day)
+                .or_default()
+                .entry(provider)
+                .or_default()
+                .add(delta);
         }
         Ok(())
     }
 }
 
 impl Tokens {
-    fn add(&mut self, other: Tokens) {
+    pub(crate) fn add(&mut self, other: Tokens) {
         self.new = self.new.saturating_add(other.new);
         self.cached = self.cached.saturating_add(other.cached);
     }
@@ -293,6 +334,7 @@ impl Tokens {
 fn complete_lines(
     mut reader: impl Read,
     buffer: &mut [u8],
+    cancelled: &mut impl FnMut() -> bool,
     mut visit: impl FnMut(&[u8]),
 ) -> io::Result<u64> {
     let mut consumed = 0;
@@ -300,6 +342,9 @@ fn complete_lines(
     let mut carry = Vec::new();
     let mut skip = false;
     loop {
+        if cancelled() {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
         let n = reader.read(buffer)?;
         if n == 0 {
             return Ok(consumed);
@@ -378,7 +423,7 @@ mod tests {
         scanner.scan(root.path(), &mut stats).unwrap();
         assert_eq!(stats.file_count(), 2);
         assert_eq!(
-            stats.days[&today][0],
+            stats.days[&today][&Provider::Claude],
             Tokens {
                 new: 64,
                 cached: 2000
@@ -398,7 +443,7 @@ mod tests {
             .scan_path(path, Source::Codex, &mut stats)
             .unwrap();
         assert_eq!(
-            stats.days[&day][1],
+            stats.days[&day][&Provider::Codex],
             Tokens {
                 new: 54,
                 cached: 160
@@ -420,7 +465,7 @@ mod tests {
         scanner
             .scan_path(path.clone(), Source::Claude, &mut stats)
             .unwrap();
-        assert_eq!(stats.days[&day][0].new, 16);
+        assert_eq!(stats.days[&day][&Provider::Claude].new, 16);
         let encoded = serde_json::to_vec(&stats).unwrap();
         assert!(serde_json::from_slice::<Stats>(&encoded[..encoded.len() - 1]).is_err());
         let mut resumed = serde_json::from_slice(&encoded).unwrap();
@@ -431,7 +476,7 @@ mod tests {
             .scan_path(path, Source::Claude, &mut resumed)
             .unwrap();
         assert_eq!(
-            resumed.days[&day][0],
+            resumed.days[&day][&Provider::Claude],
             Tokens {
                 new: 31,
                 cached: 1000
@@ -456,7 +501,7 @@ mod tests {
             .scan_path(path, Source::Claude, &mut stats)
             .unwrap();
         assert_eq!(stats.days.len(), 1);
-        assert_eq!(stats.days[&day][0].new, 12);
+        assert_eq!(stats.days[&day][&Provider::Claude].new, 12);
     }
 
     #[test]
@@ -465,10 +510,48 @@ mod tests {
         data.resize(MAX_LINE + 2048, b'x');
         data.extend_from_slice(b"\nend\npartial");
         let mut seen = Vec::new();
-        let pos =
-            complete_lines(&data[..], &mut [0; 301], |line| seen.push(line.to_vec())).unwrap();
+        let pos = complete_lines(&data[..], &mut [0; 301], &mut || false, |line| {
+            seen.push(line.to_vec())
+        })
+        .unwrap();
         assert_eq!(seen, [b"start".to_vec(), b"end".to_vec()]);
         assert_eq!(pos as usize, data.len() - 7);
+    }
+
+    #[test]
+    fn cancelled_append_does_not_commit_partial_counts() {
+        let now = Utc::now();
+        let today = now.with_timezone(&Local).date_naive();
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let path = root.join("claude/test.jsonl");
+        fs::create_dir(root.join("claude")).unwrap();
+        fs::write(&path, claude(now, "a", 1)).unwrap();
+        let mut scanner = Scanner::new(today);
+        let mut stats = Stats::default();
+        scanner.scan(root, &mut stats).unwrap();
+        let before = serde_json::to_vec(&stats).unwrap();
+        let mut out = OpenOptions::new().append(true).open(path).unwrap();
+        write!(
+            out,
+            "{}{}\n{}",
+            claude(now, "b", 1),
+            " ".repeat(BLOCK),
+            claude(now, "c", 1)
+        )
+        .unwrap();
+        drop(out);
+        let mut checks = 0;
+        let err = scanner
+            .scan_until(root, &mut stats, || {
+                checks += 1;
+                checks == 3
+            })
+            .unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::Interrupted);
+        assert_eq!(before, serde_json::to_vec(&stats).unwrap());
+        scanner.scan(root, &mut stats).unwrap();
+        assert_eq!(stats.total(today, 1, None).new, 36);
     }
 
     #[test]
@@ -486,7 +569,7 @@ mod tests {
             .unwrap();
         fs::write(&path, claude(now, "m2", 9)).unwrap();
         scanner.scan_path(path, Source::Claude, &mut stats).unwrap();
-        assert_eq!(stats.days[&day][0].new, 16);
+        assert_eq!(stats.days[&day][&Provider::Claude].new, 16);
     }
 
     #[cfg(unix)]
@@ -506,7 +589,7 @@ mod tests {
         scanner.scan(dir.path(), &mut stats).unwrap();
         fs::rename(path, folder.join("b.jsonl")).unwrap();
         scanner.scan(dir.path(), &mut stats).unwrap();
-        assert_eq!(stats.days[&day][0].new, 16);
+        assert_eq!(stats.days[&day][&Provider::Claude].new, 16);
         assert_eq!(stats.file_count(), 1);
     }
 }

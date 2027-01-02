@@ -37,7 +37,9 @@ var all = TokenLogs.All.Take(2).Select(log => log with
         "*.jsonl", SearchOption.AllDirectories).ToList()
 }).ToArray();
 TokenLog[] one = [all[0] with { Files = () => [Path.Combine(root, "claude", "0", "0.jsonl")] }];
-foreach (var sample in JsonSerializer.Deserialize<QuotaCase[]>(File.ReadAllText("benches/fixtures/windows.json"))!)
+var cases = JsonSerializer.Deserialize<QuotaCase[]>(File.ReadAllText("benches/fixtures/windows.json"))!;
+if (args is [_, "--compat", var stage]) { Compatibility.Run(stage, root, all, now, cases); return; }
+foreach (var sample in cases)
 {
     var window = new Window(Kind.Weekly, sample.used, now.AddSeconds(sample.reset));
     var reading = new Reading([window], now.AddSeconds(-sample.age));

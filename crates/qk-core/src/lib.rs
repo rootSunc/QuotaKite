@@ -1,2 +1,10 @@
+pub mod codec;
 pub mod demo;
+pub mod history;
+mod labels;
+pub mod model;
+pub mod panel;
+pub mod scheduler;
+pub mod settings;
+pub mod store;
 pub mod tokens;

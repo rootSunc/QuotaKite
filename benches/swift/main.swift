@@ -19,6 +19,10 @@ struct QuotaCase: Decodable {
     let used, display, handoff: Double?
 }
 let cases = try JSONDecoder().decode([QuotaCase].self, from: Data(contentsOf: URL(fileURLWithPath: "benches/fixtures/windows.json")))
+if args.count == 4 && args[2] == "--compat" {
+    try compatibility(args[3], root: root, logs: all, now: now, cases: cases)
+    exit(0)
+}
 for sample in cases {
     let window = Window(kind: .weekly, used: sample.used, resetsAt: now.addingTimeInterval(sample.reset))
     let reading = Reading(windows: [window], at: now.addingTimeInterval(-sample.age))

@@ -5,5 +5,14 @@
   {"age":-1,"reset":60,"used":35,"display":35,"handoff":null},
   {"age":0,"reset":0,"used":100,"display":0,"handoff":null},
   {"age":0,"reset":-1,"used":95,"display":0,"handoff":null},
-  {"age":0,"reset":3600,"used":null,"display":null,"handoff":null}
+  {"age":0,"reset":3600,"used":null,"display":null,"handoff":null},
+  {"age":0,"reset":14400,"used":79.99,"display":79.99,"handoff":79.99},
+  {"age":0,"reset":86400,"used":94.99,"display":94.99,"handoff":94.99},
+  {"age":0,"reset":259200,"used":99.49,"display":99.49,"handoff":99.49},
+  {"age":0,"reset":3600,"used":99.5,"display":99.5,"handoff":99.5},
+  {"age":0,"reset":17640,"used":0.49,"display":0.49,"handoff":0.49},
+  {"age":0,"reset":17639,"used":0.49,"display":0.49,"handoff":0.49},
+  {"age":0,"reset":86400,"used":0.5,"display":0.5,"handoff":0.5},
+  {"age":0,"reset":604800,"used":0,"display":0,"handoff":0},
+  {"age":0,"reset":2592000,"used":0,"display":0,"handoff":0}
 ]
