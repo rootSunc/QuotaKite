@@ -1,22 +1,26 @@
-//! Offline replay of Claude and Codex session logs. No account discovery or network I/O.
-use crate::model::{Platform, Provider, Time};
-use chrono::{DateTime, Days, Local, NaiveDate, Utc};
+//! Incremental token accounting for local logs and recorded provider responses.
+mod batch;
+mod engine;
+mod gemini;
+mod local;
+mod official;
+mod roots;
+use crate::model::{Platform, Time};
+use chrono::{DateTime, Days, Local, NaiveDate, TimeDelta, TimeZone};
+pub use engine::{Refresh, TokenEngine, TokenFeeds};
+pub use local::{Sample, Source, parse};
 use memchr::{memchr_iter, memmem};
+pub use official::UsageRequest;
+pub use roots::LogRoots;
 use serde::{Deserialize, Serialize};
-use std::borrow::Cow;
+use serde_json::Value;
 use std::collections::BTreeMap;
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 const MAX_LINE: usize = 8 << 20;
 const BLOCK: usize = 256 << 10;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Source {
-    Claude,
-    Codex,
-}
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -27,120 +31,65 @@ pub struct Tokens {
     pub cached: u64,
 }
 
-#[derive(Deserialize)]
-struct ClaudeRecord<'a> {
-    timestamp: DateTime<Utc>,
-    #[serde(rename = "type")]
-    kind: &'a str,
-    #[serde(borrow)]
-    message: Message<'a>,
+fn number(v: &Value) -> Option<f64> {
+    v.as_f64()
+        .or_else(|| v.as_str()?.parse().ok())
+        .filter(|n| n.is_finite())
 }
 
-#[derive(Deserialize)]
-struct CodexRecord<'a> {
-    timestamp: DateTime<Utc>,
-    #[serde(borrow)]
-    payload: Payload<'a>,
-}
-
-#[derive(Deserialize)]
-struct Message<'a> {
-    #[serde(borrow)]
-    id: Cow<'a, str>,
-    usage: ClaudeUsage,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct ClaudeUsage {
-    input_tokens: u64,
-    cache_creation_input_tokens: u64,
-    output_tokens: u64,
-    cache_read_input_tokens: u64,
-}
-
-#[derive(Deserialize)]
-struct Payload<'a> {
-    #[serde(rename = "type")]
-    kind: &'a str,
-    info: Info,
-}
-
-#[derive(Deserialize)]
-struct Info {
-    last_token_usage: CodexUsage,
-    total_token_usage: Total,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct CodexUsage {
-    input_tokens: u64,
-    cached_input_tokens: u64,
-    output_tokens: u64,
-}
-
-#[derive(Deserialize)]
-struct Total {
-    total_tokens: u64,
-}
-
-pub struct Sample<'a> {
-    time: DateTime<Utc>,
-    key: Cow<'a, str>,
-    pub tokens: Tokens,
-}
-
-pub fn parse(source: Source, line: &[u8]) -> Option<Sample<'_>> {
-    let (time, key, new, cached) = match source {
-        Source::Claude => {
-            let record: ClaudeRecord = serde_json::from_slice(line).ok()?;
-            if record.kind != "assistant" {
-                return None;
-            }
-            let message = record.message;
-            let u = message.usage;
-            (
-                record.timestamp,
-                message.id,
-                u.input_tokens
-                    .checked_add(u.cache_creation_input_tokens)?
-                    .checked_add(u.output_tokens)?,
-                u.cache_read_input_tokens,
-            )
-        }
-        Source::Codex => {
-            let record: CodexRecord = serde_json::from_slice(line).ok()?;
-            let p = record.payload;
-            if p.kind != "token_count" {
-                return None;
-            }
-            let u = p.info.last_token_usage;
-            (
-                record.timestamp,
-                Cow::Owned(p.info.total_token_usage.total_tokens.to_string()),
-                u.input_tokens
-                    .saturating_sub(u.cached_input_tokens)
-                    .checked_add(u.output_tokens)?,
-                u.cached_input_tokens,
-            )
-        }
+fn epoch(seconds: f64, platform: Platform) -> Option<Time> {
+    if !(-62135596800.0..253402300800.0).contains(&seconds) {
+        return None;
+    }
+    let whole = seconds.floor();
+    // DateTimeOffset.AddSeconds truncates the fractional part to 100 ns.
+    // This also affects ToUnixTimeMilliseconds in legacy request keys.
+    let fraction = seconds - whole;
+    let nanos = match platform {
+        Platform::Windows => (fraction * 1e7) as u32 * 100,
+        Platform::Mac => (fraction * 1e9).round() as u32,
     };
-    Some(Sample {
-        time,
-        key,
-        tokens: Tokens { new, cached },
+    Time::from_timestamp(whole as i64, nanos)
+}
+
+fn iso(text: &str) -> Option<Time> {
+    Time::from_timestamp(text.parse::<Time>().ok()?.timestamp(), 0)
+}
+
+pub(super) fn oldest(today: NaiveDate) -> NaiveDate {
+    today
+        .checked_sub_days(Days::new(29))
+        .unwrap_or(NaiveDate::MIN)
+}
+
+fn midnight(day: NaiveDate) -> Option<Time> {
+    // At a daylight saving transition the first local hour can be skipped.
+    (0..24).find_map(|h| {
+        Local
+            .from_local_datetime(&day.and_hms_opt(h, 0, 0)?)
+            .earliest()
+            .map(Into::into)
     })
+}
+
+fn windows_id(path: &Path) -> io::Result<String> {
+    use sha2::{Digest, Sha256};
+    let full = std::path::absolute(path)?;
+    let text = full
+        .to_str()
+        .ok_or_else(|| io::Error::other("Invalid path"))?;
+    Ok(format!("{:x}", Sha256::digest(text.as_bytes()))[..16].to_owned())
 }
 
 use crate::history::Cursor;
 pub use crate::history::Stats;
+use batch::{Delta, Job, optional};
 
 pub struct Scanner {
     platform: Platform,
     oldest: NaiveDate,
     buffer: Vec<u8>,
-    markers: [memmem::Finder<'static>; 2],
+    markers: [memmem::Finder<'static>; Source::ALL.len()],
 }
 
 impl Scanner {
@@ -149,16 +98,15 @@ impl Scanner {
     }
 
     pub fn for_platform(today: NaiveDate, platform: Platform) -> Self {
+        Self::with_cutoff(oldest(today), platform)
+    }
+
+    fn with_cutoff(oldest: NaiveDate, platform: Platform) -> Self {
         Self {
             platform,
-            oldest: today
-                .checked_sub_days(Days::new(29))
-                .unwrap_or(NaiveDate::MIN),
+            oldest,
             buffer: vec![0; BLOCK],
-            markers: [
-                memmem::Finder::new(b"\"usage\":{"),
-                memmem::Finder::new(b"\"token_count\""),
-            ],
+            markers: Source::ALL.map(|s| memmem::Finder::new(s.marker())),
         }
     }
 
@@ -175,30 +123,59 @@ impl Scanner {
         stats: &mut Stats,
         mut cancelled: impl FnMut() -> bool,
     ) -> io::Result<()> {
-        for (dir, source) in [("claude", Source::Claude), ("codex", Source::Codex)] {
-            let folder = root.join(dir);
-            if folder.is_dir() && !folder.is_symlink() {
-                let mut pending = vec![folder];
-                while let Some(dir) = pending.pop() {
-                    for entry in fs::read_dir(dir)? {
-                        if cancelled() {
-                            return Err(io::ErrorKind::Interrupted.into());
-                        }
-                        let entry = entry?;
-                        let kind = entry.file_type()?;
-                        let path = entry.path();
-                        if kind.is_dir() {
-                            pending.push(path);
-                        } else if kind.is_file()
-                            && path.extension().is_some_and(|ext| ext == "jsonl")
-                        {
-                            self.scan_file(path, source, stats, &mut cancelled)?;
-                        }
-                    }
+        self.scan_roots(&LogRoots::replay(root), stats, &mut cancelled, |_| Ok(()))
+            .map(|_| ())
+    }
+
+    pub fn scan_roots(
+        &mut self,
+        roots: &LogRoots,
+        stats: &mut Stats,
+        mut cancelled: impl FnMut() -> bool,
+        mut progress: impl FnMut(&Stats) -> io::Result<()>,
+    ) -> io::Result<bool> {
+        let mut changed = false;
+        let mut batch = Vec::new();
+        let mut commit = |stats: &Stats| {
+            changed = true;
+            progress(stats)
+        };
+        roots.visit(|source, path| {
+            if cancelled() {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            if let Some(job) = optional(self.prepare(path, source, stats))?.flatten() {
+                batch.push(job);
+                if batch.len() == 512 {
+                    self.run_batch(
+                        std::mem::take(&mut batch),
+                        stats,
+                        &mut cancelled,
+                        &mut commit,
+                    )?;
                 }
             }
+            Ok(())
+        })?;
+        self.run_batch(batch, stats, &mut cancelled, &mut commit)?;
+        if changed && let Some(start) = midnight(self.oldest) {
+            let stale = start - TimeDelta::days(5);
+            stats.files.retain(|_, cursor| cursor.modified >= stale);
         }
-        Ok(())
+        Ok(changed)
+    }
+
+    pub fn scan_changed(
+        &mut self,
+        roots: &LogRoots,
+        path: &Path,
+        stats: &mut Stats,
+        cancelled: &mut impl FnMut() -> bool,
+    ) -> io::Result<bool> {
+        let Some(source) = roots.source(path) else {
+            return Ok(false);
+        };
+        self.scan_file(path.into(), source, stats, cancelled)
     }
 
     pub fn scan_path(
@@ -208,6 +185,7 @@ impl Scanner {
         stats: &mut Stats,
     ) -> io::Result<()> {
         self.scan_file(path, source, stats, &mut || false)
+            .map(|_| ())
     }
 
     fn scan_file(
@@ -216,12 +194,19 @@ impl Scanner {
         source: Source,
         stats: &mut Stats,
         cancelled: &mut impl FnMut() -> bool,
-    ) -> io::Result<()> {
+    ) -> io::Result<bool> {
+        let Some(job) = self.prepare(path, source, stats)? else {
+            return Ok(false);
+        };
+        Ok(self.read_file(job, cancelled)?.commit(stats))
+    }
+
+    fn prepare(&self, path: PathBuf, source: Source, stats: &Stats) -> io::Result<Option<Job>> {
         let metadata = path.symlink_metadata()?;
         if !metadata.is_file()
             || DateTime::<Local>::from(metadata.modified()?).date_naive() < self.oldest
         {
-            return Ok(());
+            return Ok(None);
         }
         let id = match self.platform {
             #[cfg(unix)]
@@ -236,12 +221,15 @@ impl Scanner {
                 ));
             }
             Platform::Windows => {
-                use sha2::{Digest, Sha256};
-                let full = std::path::absolute(&path)?;
-                let text = full
-                    .to_str()
-                    .ok_or_else(|| io::Error::other("Invalid path"))?;
-                format!("{:x}", Sha256::digest(text.as_bytes()))[..16].to_owned()
+                if source == Source::Grok
+                    && path.file_name().is_some_and(|name| name == "daemon.log.1")
+                    && stats
+                        .files
+                        .contains_key(&windows_id(&path.with_file_name("daemon.log"))?)
+                {
+                    return Ok(None);
+                }
+                windows_id(&path)?
             }
         };
         if stats
@@ -249,36 +237,62 @@ impl Scanner {
             .get(&id)
             .is_some_and(|c| c.offset == metadata.len())
         {
-            return Ok(());
+            return Ok(None);
         }
 
+        Ok(Some(Job {
+            path,
+            source,
+            modified: metadata.modified()?.into(),
+            size: metadata.len(),
+            previous: stats.files.get(&id).cloned(),
+            id,
+        }))
+    }
+
+    fn read_file(&mut self, job: Job, cancelled: &mut impl FnMut() -> bool) -> io::Result<Delta> {
+        let Job {
+            path,
+            source,
+            id,
+            modified,
+            size,
+            previous,
+        } = job;
         let mut file = File::open(path)?;
-        let cursor = stats.files.get(&id).cloned().unwrap_or_default();
-        let modified = Time::from(metadata.modified()?);
-        let (start, counted) = if metadata.len() < cursor.offset {
+        #[cfg(unix)]
+        if self.platform == Platform::Mac {
+            use std::os::unix::fs::MetadataExt;
+            if file.metadata()?.ino().to_string() != id {
+                // A rotated file will be rediscovered on the next pass.
+                return Err(io::ErrorKind::NotFound.into());
+            }
+        }
+        let expected = previous.as_ref().map(|c| c.offset);
+        let cursor = previous.unwrap_or_default();
+        let (start, counted) = if size < cursor.offset {
             (0, cursor.at)
         } else {
             (cursor.offset, None)
         };
         file.seek(SeekFrom::Start(start))?;
         // Bound each pass even when the producer keeps appending.
-        let input = file.take(metadata.len() - start);
+        let mut input = file.take(size - start);
         let index = source as usize;
         let mut pending = BTreeMap::<NaiveDate, Tokens>::new();
         // Keep the checkpoint unchanged on a failed read.
         let mut last = cursor.at;
         let mut key = cursor.key.unwrap_or_default();
         let mut counts = cursor.tokens;
-        let bytes = complete_lines(input, &mut self.buffer, cancelled, |line| {
+        let bytes = complete_lines(&mut input, &mut self.buffer, cancelled, |line| {
             if self.markers[index].find(line).is_none() {
                 return;
             }
-            let Some(sample) = parse(source, line) else {
+            let Some(sample) = local::parse_for(self.platform, source, line) else {
                 return;
             };
             let day = sample.time.with_timezone(&Local).date_naive();
-            // Both reference log readers drop fractional seconds.
-            let at = Time::from_timestamp(sample.time.timestamp(), 0).unwrap();
+            let at = sample.time;
             if day < self.oldest || counted.is_some_and(|t| at <= t) {
                 return;
             }
@@ -298,27 +312,22 @@ impl Scanner {
                 pending.entry(day).or_default().add(added);
             }
         })?;
-        stats.files.insert(
+        if input.limit() != 0 {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        Ok(Delta {
             id,
-            Cursor {
+            expected,
+            provider: source.provider(),
+            pending,
+            cursor: Cursor {
                 offset: start + bytes,
                 modified,
                 at: last,
                 key: (!key.is_empty()).then_some(key),
                 tokens: counts,
             },
-        );
-        let provider = [Provider::Claude, Provider::Codex][index];
-        for (day, delta) in pending {
-            stats
-                .days
-                .entry(day)
-                .or_default()
-                .entry(provider)
-                .or_default()
-                .add(delta);
-        }
-        Ok(())
+        })
     }
 }
 
@@ -330,6 +339,8 @@ impl Tokens {
 }
 
 /// Borrow lines within a block. Only copy records that span blocks.
+/// Byte-identical adjacent records have the same timestamp, key and counts,
+/// so the second cannot increase usage. Skip it before decoding JSON.
 /// A trailing partial line is replayed from its start on the next pass.
 fn complete_lines(
     mut reader: impl Read,
@@ -350,11 +361,15 @@ fn complete_lines(
             return Ok(consumed);
         }
         let mut start = 0;
+        let mut previous = None;
         for end in memchr_iter(b'\n', &buffer[..n]) {
             let tail = &buffer[start..end];
             if !skip && carry.len() + tail.len() <= MAX_LINE {
                 if carry.is_empty() {
-                    visit(tail);
+                    if previous != Some(tail) {
+                        visit(tail);
+                    }
+                    previous = Some(tail);
                 } else {
                     carry.extend_from_slice(tail);
                     visit(&carry);
@@ -377,7 +392,9 @@ fn complete_lines(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs::OpenOptions;
+    use crate::model::Provider;
+    use chrono::Utc;
+    use std::fs::{self, OpenOptions};
     use std::io::Write;
 
     fn claude(at: DateTime<Utc>, key: &str, output: u64) -> String {

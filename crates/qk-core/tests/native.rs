@@ -3,7 +3,9 @@ use chrono::{Local, TimeDelta as Span};
 use qk_core::model::{Account, Kind, Platform, Provider, Reading, Time, Window};
 use qk_core::scheduler::Trigger;
 use qk_core::store::Store;
-use qk_core::tokens::Scanner;
+mod common;
+use common::{Fixtures, ID};
+use qk_core::tokens::{LogRoots, Scanner, Stats, TokenEngine, TokenFeeds};
 use serde::Deserialize;
 use serde_json::json;
 use std::fs::{self, OpenOptions};
@@ -296,4 +298,128 @@ fn dotnet_rollback() {
 #[ignore = "requires release reference drivers"]
 fn swift_rollback() {
     round_trip(Platform::Mac);
+}
+
+fn append_mixed(root: &Path, n: i32) {
+    append(root, n);
+    for seq in (n - 1).max(1)..=n {
+        // AddSeconds in .NET truncates the first extra millisecond to 9,999 ticks.
+        let millis = now().timestamp_millis() + i64::from(seq - 1);
+        let kimi = json!({"type":"usage.record","time":millis,"usage":{
+            "inputOther":1200,"output":300,"inputCacheRead":8000,"inputCacheCreation":10}});
+        let legacy = json!({"timestamp":1798200000.42+f64::from(seq),"message":{"type":"StatusUpdate",
+            "payload":{"token_usage":{"input_other":5,"input_cache_creation":1,"output":2,"input_cache_read":7}}}});
+        let mut buddy = json!({"type":"message","timestamp":millis,"providerData":{"messageId":"m","stepSeq":seq,
+            "rawUsage":{"prompt_tokens":1200,"completion_tokens":34,"prompt_cache_hit_tokens":1000}}});
+        let message = buddy.to_string();
+        buddy["type"] = json!("function_call");
+        let grok = format!(
+            "2026-12-25T12:00:00.123Z DEBUG Setting token details inputTokens: {}, outputTokens: 7, cacheReadTokens: 80",
+            100 + seq
+        );
+        for (dir, row) in [
+            ("kimi", kimi.to_string()),
+            ("kimi-legacy", legacy.to_string()),
+            ("workbuddy", format!("{message}\n{buddy}")),
+            ("grok", grok),
+        ] {
+            fs::create_dir_all(root.join(dir)).unwrap();
+            let file = if dir == "grok" {
+                "daemon.log"
+            } else {
+                "log.jsonl"
+            };
+            let mut f = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(root.join(dir).join(file))
+                .unwrap();
+            writeln!(f, "{row}").unwrap();
+            f.set_modified(now().into()).unwrap();
+        }
+    }
+}
+
+fn check_mixed(stats: &Stats, platform: Platform, n: u64) {
+    let day = now().with_timezone(&Local).date_naive();
+    assert_eq!(stats.file_count(), 6);
+    let total = |p| stats.total(day, 1, Some(p)).total();
+    let kimi = n - u64::from(platform == Platform::Windows && n >= 2);
+    assert_eq!(total(Provider::Claude), 12 * n);
+    assert_eq!(total(Provider::Codex), 107 * n);
+    assert_eq!(total(Provider::Kimi), 9510 * kimi + 15 * n);
+    assert_eq!(total(Provider::WorkBuddy), 1234 * n);
+    let local = (1..=n).map(|k| 107 + k).sum::<u64>();
+    assert_eq!(stats.days[&day][&Provider::Cursor].total(), local);
+    assert_eq!(stats.official[&day].total(), 112 * n.min(2));
+    assert_eq!(total(Provider::Cursor), local.max(112 * n.min(2)));
+    assert_eq!(total(Provider::Antigravity), 117 * n.min(2));
+}
+
+fn mixed_rollback(platform: Platform) {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let mut feeds = Fixtures(root);
+    fs::create_dir(root.join("QuotaKite")).unwrap();
+    feeds.record(1);
+    append_mixed(root, 1);
+    native(platform, root, "tokens-seed");
+    let store = Store::resolve(root, platform).unwrap();
+    let roots = LogRoots::replay(root);
+    {
+        let mut writer = store.writer().unwrap();
+        check_mixed(&writer.history, platform, 1);
+        let index = feeds.summaries().unwrap().unwrap();
+        assert!(
+            !writer
+                .history
+                .update_gemini(
+                    platform,
+                    now(),
+                    &index,
+                    |_| panic!("revisited an unchanged conversation"),
+                    || false
+                )
+                .unwrap()
+        );
+        append_mixed(root, 2);
+        feeds.record(2);
+        let mut engine = TokenEngine::new(platform, now());
+        let result = writer
+            .refresh_tokens(&mut engine, now(), &roots, &mut feeds, || false)
+            .unwrap();
+        assert_eq!(result.changed_files, 6);
+        assert!(result.gemini_changed && result.official_changed);
+        check_mixed(&writer.history, platform, 2);
+    }
+    let file = if platform == Platform::Mac {
+        "tokens.tsv"
+    } else {
+        "tokens.json"
+    };
+    let persisted = fs::read_to_string(store.support.join(file)).unwrap();
+    for field in [ID, "private-response", "private-title"] {
+        assert!(!persisted.contains(field));
+    }
+    check_mixed(&store.history().unwrap(), platform, 2);
+    append_mixed(root, 3);
+    native(platform, root, "tokens-verify");
+    let mut after = store.history().unwrap();
+    check_mixed(&after, platform, 3);
+    let mut scanner = Scanner::for_platform(now().with_timezone(&Local).date_naive(), platform);
+    scanner.scan(root, &mut after).unwrap();
+    check_mixed(&after, platform, 3);
+}
+
+#[test]
+#[ignore = "requires release reference drivers"]
+fn dotnet_mixed_rollback() {
+    mixed_rollback(Platform::Windows);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "requires release reference drivers"]
+fn swift_mixed_rollback() {
+    mixed_rollback(Platform::Mac);
 }

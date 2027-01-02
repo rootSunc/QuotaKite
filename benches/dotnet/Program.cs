@@ -31,14 +31,28 @@ if (args is ["--poll", var folder])
 var root = Path.GetFullPath(args[0]);
 var now = new DateTimeOffset(2026, 12, 25, 12, 0, 0, TimeSpan.Zero);
 var checkpoint = Path.Combine(root, "checkpoint-dotnet.json");
-var all = TokenLogs.All.Take(2).Select(log => log with
+var mixed = args.Contains("--mixed") || args.Last().StartsWith("tokens-", StringComparison.Ordinal);
+string[] folders = ["claude", "codex", "kimi", "kimi-legacy", "workbuddy", "grok"];
+Provider[] providers = mixed ? [Provider.Claude, Provider.Codex, Provider.Kimi, Provider.WorkBuddy, Provider.Cursor]
+                             : [Provider.Claude, Provider.Codex];
+var all = TokenLogs.All.Take(mixed ? 6 : 2).Select((log, index) =>
 {
-    Files = () => Directory.EnumerateFiles(Path.Combine(root, log.Provider.ToString().ToLowerInvariant()),
-        "*.jsonl", SearchOption.AllDirectories).ToList()
+    var folder = Path.Combine(root, folders[index]);
+    return log with
+    {
+        Files = () => log.Provider == Provider.Cursor
+            ? [Path.Combine(folder, "daemon.log"), Path.Combine(folder, "daemon.log.1")]
+            : Directory.EnumerateFiles(folder, "*.jsonl", SearchOption.AllDirectories).ToList()
+    };
 }).ToArray();
 TokenLog[] one = [all[0] with { Files = () => [Path.Combine(root, "claude", "0", "0.jsonl")] }];
 var cases = JsonSerializer.Deserialize<QuotaCase[]>(File.ReadAllText("benches/fixtures/windows.json"))!;
-if (args is [_, "--compat", var stage]) { Compatibility.Run(stage, root, all, now, cases); return; }
+if (args is [_, "--compat", var stage])
+{
+    if (mixed) TokenReplay.Run(stage, root, all, now);
+    else Compatibility.Run(stage, root, all, now, cases);
+    return;
+}
 foreach (var sample in cases)
 {
     var window = new Window(Kind.Weekly, sample.used, now.AddSeconds(sample.reset));
@@ -67,7 +81,7 @@ while (Console.ReadLine() is { } command)
         default: throw new ArgumentException(command);
     }
     var ns = (long)Stopwatch.GetElapsedTime(start).TotalNanoseconds;
-    var days = stats.Days.ToDictionary(day => day.Key, day => new[] {Provider.Claude, Provider.Codex}
+    var days = stats.Days.ToDictionary(day => day.Key, day => providers
         .Select(p => day.Value.GetValueOrDefault(p)).Select(t => new { @new = t.New, cached = t.Cached }));
     Console.WriteLine($"{ns} {stats.Files.Count} {JsonSerializer.Serialize(days)}");
 }

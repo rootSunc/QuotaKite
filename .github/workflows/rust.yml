@@ -38,6 +38,8 @@ jobs:
       - run: cargo test --locked --workspace
       - name: Compare release scanners with the original implementations
         run: python benches/run.py --smoke
+      - name: Compare all six local formats
+        run: python benches/run.py --skip-build --mixed --smoke
       - name: Verify native rules and checkpoint rollback
         run: cargo test --locked -p qk-core --test native -- --ignored
       - name: Check single and concurrent terminal sessions

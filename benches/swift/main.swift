@@ -8,9 +8,14 @@ if args[1] == "--poll" { poll(args[2]); exit(0) }
 let root = args[1]
 let now = Date(timeIntervalSince1970: 1798200000) // 2026-12-25 12:00 UTC
 let checkpoint = root + "/checkpoint-swift.tsv"
-let all = tokenLogs.prefix(2).map { source in
-    TokenLog(provider: source.provider, marker: source.marker,
-             files: { jsonLogs([root + "/" + source.provider.rawValue]) }, parse: source.parse)
+let mixed = args.contains("--mixed") || args.last?.hasPrefix("tokens-") == true
+let folders = ["claude", "codex", "kimi", "kimi-legacy", "workbuddy", "grok"]
+let providers = mixed ? ["claude", "codex", "kimi", "workBuddy", "cursor"] : ["claude", "codex"]
+let all = tokenLogs.prefix(mixed ? 6 : 2).enumerated().map { index, source in
+    let folder = root + "/" + folders[index]
+    return TokenLog(provider: source.provider, marker: source.marker, files: {
+        source.provider == .cursor ? [folder + "/daemon.log", folder + "/daemon.log.1"] : jsonLogs([folder])
+    }, parse: source.parse)
 }
 let one = [TokenLog(provider: .claude, marker: all[0].marker, files: { [root + "/claude/0/0.jsonl"] }, parse: all[0].parse)]
 // Freeze existing RuleTests and HandoffTests behavior before porting it.
@@ -20,7 +25,11 @@ struct QuotaCase: Decodable {
 }
 let cases = try JSONDecoder().decode([QuotaCase].self, from: Data(contentsOf: URL(fileURLWithPath: "benches/fixtures/windows.json")))
 if args.count == 4 && args[2] == "--compat" {
-    try compatibility(args[3], root: root, logs: all, now: now, cases: cases)
+    if mixed {
+        try tokenReplay(args[3], root: root, logs: all, now: now)
+    } else {
+        try compatibility(args[3], root: root, logs: all, now: now, cases: cases)
+    }
     exit(0)
 }
 for sample in cases {
@@ -49,7 +58,7 @@ while let command = readLine() {
         }
         let ns = DispatchTime.now().uptimeNanoseconds - start
         let days = stats.days.mapValues { values in
-            ["claude", "codex"].map { name in
+            providers.map { name in
                 let t = values[name] ?? Tokens()
                 return ["new": t.new, "cached": t.cached]
             }

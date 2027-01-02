@@ -2,6 +2,7 @@
 
 python3 benches/run.py                 # 3,000 files, 93.75 MiB
 python3 benches/run.py --large         # 3,000 files, 6 GB
+python3 benches/run.py --mixed --large # 1 GB for each of the six formats
 python3 benches/run.py --smoke         # short CI run, same correctness checks
 cargo test -p qk-core --test native -- --ignored  # native / Rust / native rollback after build
 python3 benches/terminal.py            # one and five mock sessions
@@ -13,10 +14,16 @@ Each engine processes the same temporary files. Operation times exclude process
 startup and result formatting. "fresh" resets the statistics in a warmed process.
 "idle" traverses without a change, "all" traverses after one append and "one"
 already knows the changed path. "save" measures each engine's own checkpoint.
-Each daily total lists Claude first and Codex second.
+Each daily total lists Claude first and Codex second. Mixed replay appends
+Kimi (both formats), WorkBuddy and Cursor (Grok Bot).
 
-The standalone qk-replay command accepts a folder with claude/ and codex/
-subdirectories. It scans the last 30 local days and prints only daily totals.
+qk-replay ROOT [--at RFC3339] reads the last 30 local days and prints daily
+totals. Place *.jsonl under claude/, codex/, kimi/, kimi-legacy/ or workbuddy/
+and daemon.log or daemon.log.1 under grok/. Optional recorded JSON responses
+go in gemini/summaries.json, gemini/<conversation UUID>.json and cursor/1.json,
+cursor/2.json etc. No credentials or network access are needed.
+With --data-root DIR, ROOT instead represents a home directory. Replay uses
+the native log layout and existing history under DIR, without modifying it.
 The native qk-macos and qk-windows previews use sample accounts and support
 --zh and --empty. Open a preview from its tray item and use Quit to exit.
 Pass --data-root DIR to read one cached snapshot from the QuotaKite or QuotaBar
@@ -43,6 +50,7 @@ RELEASE = Path("target/release")
 SWIFT = OUT / "swift-replay"
 DOTNET = Path("benches/dotnet/bin/Release/net10.0/Replay.dll")
 SOURCES = ("claude", "codex")
+MIXED = SOURCES + ("kimi", "kimi-legacy", "workbuddy", "grok")
 DAY = "2026-12-25"
 
 
@@ -65,6 +73,7 @@ def metrics(pid):
     if ctypes.CDLL(None).proc_pid_rusage(pid, 4, ctypes.byref(data)):
         raise RuntimeError(f"Cannot sample process {pid}")
     return {"footprint_mib": data[9] / 2**20, "peak_mib": data[30] / 2**20,
+            "disk_bytes_read": data[18], "disk_bytes_written": data[19],
             "interrupt_wakeups": data[5], "idle_wakeups": data[4]}
 
 
@@ -74,27 +83,57 @@ def record(source, seq):
         usage = dict(input_tokens=1, output_tokens=5, cache_creation_input_tokens=10,
                      cache_read_input_tokens=500)
         row = dict(type="assistant", timestamp=timestamp, message=dict(id=f"m{seq}", usage=usage))
-    else:
+    elif source == "codex":
         usage = dict(input_tokens=100, cached_input_tokens=80, output_tokens=7)
         info = dict(last_token_usage=usage, total_token_usage=dict(total_tokens=seq * 107))
         row = dict(timestamp=timestamp, type="event_msg", payload=dict(type="token_count", info=info))
+    elif source == "kimi":
+        usage = dict(inputOther=1200, output=300, inputCacheRead=8000, inputCacheCreation=10)
+        row = dict(type="usage.record", time=1798192800000 + seq * 1000, usage=usage)
+    elif source == "kimi-legacy":
+        usage = dict(input_other=5, input_cache_creation=1, output=2, input_cache_read=7)
+        payload = dict(token_usage=usage, message_id=f"old{seq}")
+        row = dict(timestamp=1798192800.42, message=dict(type="StatusUpdate", payload=payload))
+    elif source == "workbuddy":
+        usage = dict(prompt_tokens=1200, completion_tokens=34, prompt_cache_hit_tokens=1000)
+        row = dict(timestamp=1798192800000, providerData=dict(messageId="reply", stepSeq=seq, rawUsage=usage))
+    elif source == "grok":
+        return (f"{timestamp} DEBUG Setting token details inputTokens: {100 - seq % 2}, "
+                f"outputTokens: {7 + seq % 2}, cacheReadTokens: 80\n").encode()
+    else:
+        raise ValueError(source)
     return json.dumps(row, separators=(",", ":")).encode() + b"\n"
 
 
-def generate(root, files, blocks, size):
-    # Each block holds a request, its duplicate and a large unrelated JSON line.
-    for source in SOURCES:
-        (root / f"{source}.sample").write_bytes(record(source, 1).rstrip())
+def generate(root, files, blocks, size, mixed=False):
+    # Every format has the same number of blocks. Grok uses only two log files.
+    sources = MIXED if mixed else SOURCES
+    per_source, leftover = divmod(files * blocks, len(sources))
+    assert leftover == 0
+    regular = files - 2 if mixed else files
+    count, extra = divmod(regular, len(sources) - int(mixed))
+    for index, source in enumerate(sources):
+        if source in SOURCES:
+            (root / f"{source}.sample").write_bytes(record(source, 1).rstrip())
+        n = 2 if source == "grok" else count + int(index < extra)
+        common, remainder = divmod(per_source, n)
+        # Reuse blocks for the two large plain-text logs to keep generation bounded.
         data = bytearray()
-        for seq in range(blocks):
+        for seq in range(2 if source == "grok" else common + int(remainder != 0)):
             pair = record(source, seq) * 2
             filler = b'{"type":"user","text":""}\n'
             data += pair + filler[:-3] + b"x" * (size - len(pair) - len(filler)) + filler[-3:]
-        assert len(data) == blocks * size
-        for i in range(files // 2):
-            path = root / source / str(i // 100) / f"{i}.jsonl"
+        for i in range(n):
+            length = (common + int(i < remainder)) * size
+            path = (root / source / ("daemon.log" if i == 0 else "daemon.log.1")
+                    if source == "grok" else root / source / str(i // 100) / f"{i}.jsonl")
             path.parent.mkdir(exist_ok=True, parents=True)
-            path.write_bytes(data)
+            with path.open("wb") as stream:
+                repeats, remaining = divmod(length, len(data))
+                for _ in range(repeats):
+                    stream.write(data)
+                stream.write(memoryview(data)[:remaining])
+                assert stream.tell() == length
             os.utime(path, (1798200000, 1798200000))
 
 
@@ -103,16 +142,22 @@ def summary(values):
             "p95": sorted(values)[math.ceil(len(values) * 0.95) - 1] if len(values) >= 20 else None}
 
 
-def replay(root, files, blocks, rounds, iterations):
+def replay(root, files, blocks, rounds, iterations, mixed):
     commands = {"rust": [RELEASE / "qk-replay", root, "--bench"],
                 "dotnet": ["dotnet", DOTNET, root]}
     if MAC:
         commands["swift"] = [SWIFT, root]
+    if mixed:
+        for command in commands.values():
+            command.append("--mixed")
     engines = {}
     timings = {name: defaultdict(list) for name in commands}
-    count = files // 2 * blocks
+    count = files * blocks // len(MIXED if mixed else SOURCES)
     expected = {DAY: [{"new": 16 * count, "cached": 500 * count},
                       {"new": 27 * count, "cached": 80 * count}]}
+    if mixed:
+        expected[DAY].extend([{"new": new * count, "cached": cached * count}
+                              for new, cached in [(1518, 8007), (234, 1000), (27, 80)]])
     turn = 0
 
     def execute(command, label=None):
@@ -166,7 +211,9 @@ def replay(root, files, blocks, rounds, iterations):
             expected[DAY][0]["cached"] += 500
             execute("one")
             execute("all")
-        return {"files": files, "totals": expected, "milliseconds": {
+        return {"files": files, "totals": expected,
+                "fresh_samples_ms": {name: times["fresh"] for name, times in timings.items()},
+                "milliseconds": {
             name: {key: summary(v) for key, v in times.items()} for name, times in timings.items()},
             "memory": {name: metrics(p.pid) for name, p in engines.items()} if MAC else {}}
     finally:
@@ -179,6 +226,7 @@ def replay(root, files, blocks, rounds, iterations):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--skip-build", action="store_true")
+    parser.add_argument("--mixed", action="store_true")
     size = parser.add_mutually_exclusive_group()
     size.add_argument("--large", action="store_true")
     size.add_argument("--smoke", action="store_true")
@@ -188,8 +236,9 @@ if __name__ == "__main__":
     files, blocks, size = (24 if args.smoke else 3000), (250 if args.large else 4), (8000 if args.large else 8192)
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp).resolve()
-        generate(root, files, blocks, size)
+        generate(root, files, blocks, size, args.mixed)
         result = replay(root, files, blocks, 1 if args.smoke else 5 if args.large else 9,
-                        2 if args.smoke else 60)
+                        2 if args.smoke else 60, args.mixed)
         result["bytes"] = files * blocks * size
+        result["formats"] = MIXED if args.mixed else SOURCES
         print(json.dumps(result, indent=2))

@@ -43,6 +43,10 @@ fn read(path: &Path) -> io::Result<Option<Vec<u8>>> {
 }
 
 impl Store {
+    pub fn platform(&self) -> Platform {
+        self.platform
+    }
+
     pub fn resolve(base: &Path, platform: Platform) -> io::Result<Self> {
         let current = base.join("QuotaKite");
         let old = base.join("QuotaBar");
@@ -189,13 +193,17 @@ impl Writer<'_> {
     }
 
     pub fn save_history(&self) -> io::Result<()> {
+        self.write_history(&self.history)
+    }
+
+    pub(crate) fn write_history(&self, history: &Stats) -> io::Result<()> {
         if !self.settings.counts_tokens || !self.store.settings()?.counts_tokens {
             return Err(io::Error::other("Token counting disabled"));
         }
         match self.store.platform {
-            Platform::Mac => self.replace("tokens.tsv", |out| self.history.write_tsv(out)),
+            Platform::Mac => self.replace("tokens.tsv", |out| history.write_tsv(out)),
             Platform::Windows => self.replace("tokens.json", |out| {
-                Ok(serde_json::to_writer(out, &self.history)?)
+                Ok(serde_json::to_writer(out, history)?)
             }),
         }
     }
