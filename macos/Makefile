@@ -1,4 +1,4 @@
-.PHONY: build test dmg install images demos icon clean
+.PHONY: build test dmg rust-dmg install images demos icon clean
 
 build:   ## Build macos/dist/QuotaKite.app for this Mac
 	scripts/build.sh
@@ -8,6 +8,9 @@ test:    ## Run the tests
 
 dmg:     ## Build the universal installer, macos/dist/QuotaKite.dmg
 	scripts/build.sh dmg
+
+rust-dmg:  ## Package the universal Rust preview
+	scripts/build.sh dmg rust
 
 install: build ## Build, then copy to /Applications (quit QuotaKite first)
 	scripts/install.sh

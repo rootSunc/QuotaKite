@@ -11,15 +11,18 @@ RequestExecutionLevel user
 !include "WinVer.nsh"
 
 !define ID "Software\Microsoft\Windows\CurrentVersion\Uninstall\QuotaKite"
+!ifndef PREVIEW
+  !define PREVIEW "${VERSION}"
+!endif
 Name "QuotaKite"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\QuotaKite"
-BrandingText "QuotaKite ${VERSION}"
+BrandingText "QuotaKite ${PREVIEW}"
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "QuotaKite"
 VIAddVersionKey "FileDescription" "QuotaKite Setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
-VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "ProductVersion" "${PREVIEW}"
 VIAddVersionKey "LegalCopyright" "MIT License"
 
 !define MUI_ICON "${ICON}"
@@ -54,25 +57,78 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
+Var Stage
+
+; Reject junctions and unrecognized installation directories.
+; Move the old tree only after the new payload and uninstaller are complete.
 Section
-  !insertmacro StopApp
-  ; Remove libraries that are no longer part of the application.
-  ${If} ${FileExists} "$INSTDIR\uninstall.exe"
-    ; If the executable is locked, leave the rest of the install intact.
-    Delete "$INSTDIR\QuotaKite.exe"
-    ${If} ${FileExists} "$INSTDIR\QuotaKite.exe"
-      MessageBox MB_ICONSTOP|MB_OK "$(StillRunning)" /SD IDOK
-      SetErrorLevel 2
-      Abort
-    ${EndIf}
-    RMDir /r "$INSTDIR"
-  ${EndIf}
-  SetOutPath "$INSTDIR"
+  StrCpy $Stage ""
+  ClearErrors
+  CreateDirectory "$LOCALAPPDATA\Programs"
+  IfErrors failed
+  GetTempFileName $Stage "$LOCALAPPDATA\Programs"
+  IfErrors failed
+  Delete "$Stage"
+  IfErrors failed
+  CreateDirectory "$Stage"
+  IfErrors failed
+  SetOutPath "$Stage\app"
+  IfErrors cleanup
+  SetOverwrite try
   File /r "${SOURCE}\*"
-  WriteUninstaller "$INSTDIR\uninstall.exe"
+  IfErrors cleanup
+  WriteUninstaller "$Stage\app\uninstall.exe"
+  IfErrors cleanup
+  SetOutPath "$LOCALAPPDATA\Programs"
+  IfErrors cleanup
+  IfFileExists "$Stage\app\QuotaKite.exe" 0 cleanup
+  IfFileExists "$Stage\app\QuotaKite.Terminal.exe" 0 cleanup
+
+  System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR") i.r1'
+  IntCmp $1 -1 activate
+  IntOp $1 $1 & 0x410
+  IntCmp $1 0x10 0 cleanup cleanup
+  IfFileExists "$INSTDIR\uninstall.exe" 0 cleanup
+  IfFileExists "$INSTDIR\QuotaKite.exe" 0 cleanup
+  !insertmacro StopApp
+  ; A shell or file lock may prevent deletion even when the parent can move.
+  !macro CheckUnlocked file
+    System::Call 'kernel32::CreateFileW(w "$INSTDIR\${file}", i 0x10000, i 7, p 0, i 3, i 0, p 0) p.r1'
+    IntCmp $1 -1 cleanup
+    System::Call 'kernel32::CloseHandle(p r1)'
+  !macroend
+  !insertmacro CheckUnlocked "QuotaKite.exe"
+  ${If} ${FileExists} "$INSTDIR\QuotaKite.Terminal.exe"
+    !insertmacro CheckUnlocked "QuotaKite.Terminal.exe"
+  ${EndIf}
+  ClearErrors
+  Rename "$INSTDIR" "$Stage\previous"
+  IfErrors cleanup
+
+activate:
+  ClearErrors
+  Rename "$Stage\app" "$INSTDIR"
+  IfErrors restore
+  RMDir /r "$Stage\previous"
+  RMDir "$Stage"
+  Goto installed
+
+restore:
+  ; Even if a third party blocks restoration, keep the previous directory.
+  Rename "$Stage\previous" "$INSTDIR"
+cleanup:
+  SetOutPath "$LOCALAPPDATA\Programs"
+  RMDir /r "$Stage\app"
+  RMDir "$Stage"
+failed:
+  MessageBox MB_ICONSTOP|MB_OK "$(StillRunning)" /SD IDOK
+  SetErrorLevel 2
+  Abort
+
+installed:
   CreateShortcut "$SMPROGRAMS\QuotaKite.lnk" "$INSTDIR\QuotaKite.exe"
   WriteRegStr HKCU "${ID}" "DisplayName" "QuotaKite"
-  WriteRegStr HKCU "${ID}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "${ID}" "DisplayVersion" "${PREVIEW}"
   WriteRegStr HKCU "${ID}" "DisplayIcon" "$INSTDIR\QuotaKite.exe"
   WriteRegStr HKCU "${ID}" "Publisher" "rootSunc"
   WriteRegStr HKCU "${ID}" "URLInfoAbout" "https://github.com/rootSunc/QuotaKite"

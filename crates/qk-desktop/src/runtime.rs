@@ -874,7 +874,16 @@ pub fn command() -> io::Result<bool> {
             }
         }
     } else {
-        for r in d.rows(now()) {
+        let rows = d.rows(now());
+        if d.win() {
+            println!("QuotaKite {}", include_str!("../../../VERSION").trim());
+            for provider in Provider::ALL {
+                if !rows.iter().any(|r| r.account.provider == *provider) {
+                    println!("{}: {}", provider.name(), d.l("not signed in", "未登录"));
+                }
+            }
+        }
+        for r in rows {
             let quotas = r
                 .reading
                 .map(|v| {

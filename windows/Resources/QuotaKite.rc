@@ -1,0 +1,25 @@
+1 ICON "Resources/QuotaKite.ico"
+
+1 VERSIONINFO
+FILEVERSION @NUMERIC@,0
+PRODUCTVERSION @NUMERIC@,0
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "FileDescription", "QuotaKite\0"
+            VALUE "FileVersion", "@VERSION@\0"
+            VALUE "OriginalFilename", "@FILE@\0"
+            VALUE "ProductName", "QuotaKite\0"
+            VALUE "ProductVersion", "@PREVIEW@\0"
+            VALUE "LegalCopyright", "MIT License\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

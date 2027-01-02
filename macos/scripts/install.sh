@@ -11,7 +11,7 @@ fi
 stage=$(mktemp -d "$dest/.quotakite.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 app="$stage/QuotaKite.app"
-ditto dist/QuotaKite.app "$app"
+ditto "${2:-dist/QuotaKite.app}" "$app"
 codesign --verify --deep --strict "$app"
 # Swap whole bundles after verification. The old bundle leaves with the staging directory.
 xcrun swift - "$app" "$target" "Contents/Info.plist" <<'SWIFT'

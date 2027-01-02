@@ -5,7 +5,12 @@ cd "$(dirname "$0")/.."
 version=$(cat ../VERSION)
 source_icons="$PWD/../shared/ProviderIcons"
 app_icon="$PWD/Resources/AppIcon.icns"
-cd dist
+if [ "${1:-}" = rust ]; then
+    preview=$(cat ../RUST_PREVIEW)
+    cd dist/rust
+else
+    cd dist
+fi
 shasum -a 256 -c QuotaKite.dmg.sha256
 hdiutil verify QuotaKite.dmg
 
@@ -19,6 +24,7 @@ cleanup() {
 trap cleanup EXIT
 mkdir "$volume"
 hdiutil attach -nobrowse -readonly -mountpoint "$volume" QuotaKite.dmg
+test "$(readlink "$volume/Applications")" = /Applications
 ditto "$volume/QuotaKite.app" "$app"
 hdiutil detach "$volume"
 
@@ -29,6 +35,14 @@ codesign --verify --deep --strict "$app"
 for arch in arm64 x86_64; do lipo -archs "$bin" | grep -qw "$arch"; done
 for key in CFBundleShortVersionString CFBundleVersion; do
     test "$(plutil -extract "$key" raw "$app/Contents/Info.plist")" = "$version"
+done
+test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = local.quotakite
+if [ -n "${preview:-}" ]; then
+    test "$(plutil -extract QuotaKitePreview raw "$app/Contents/Info.plist")" = "$preview"
+    "$bin" --ui-test --demo
+fi
+for file in .claude-plugin/marketplace.json .claude-plugin/plugin.json hooks/hooks.json hooks/register.ts; do
+    cmp "$source_icons/../claude-plugin/$file" "$app/Contents/Resources/claude-plugin/$file"
 done
 cmp "$app_icon" "$app/Contents/Resources/AppIcon.icns"
 cmp "$source_icons/../opencode-switch.mjs" "$app/Contents/Resources/opencode-switch.mjs"
