@@ -43,7 +43,7 @@ pub(crate) fn same(p: Platform, a: &str, b: &str) -> bool {
         return resolved(a) == resolved(b);
     }
     fn normal(s: &str) -> String {
-        let text = s.to_lowercase();
+        let text = s.replace('/', r"\").to_lowercase();
         if let Some(s) = text.strip_prefix(r"\\?\unc\") {
             format!(r"\\{s}")
         } else {
@@ -52,6 +52,22 @@ pub(crate) fn same(p: Platform, a: &str, b: &str) -> bool {
     }
     normal(a) == normal(b)
 }
+#[test]
+fn windows_paths_accept_mixed_separators_without_matching_siblings() {
+    let win = Platform::Windows;
+    assert!(same(
+        win,
+        r"\\?\C:\Work/.claude/projects",
+        r"c:\work\.claude\projects"
+    ));
+    assert!(same(
+        win,
+        r"\\?\UNC\Server\Share/work",
+        r"\\server\share\work"
+    ));
+    assert!(!same(win, r"C:\Work/project", r"C:\Work\project2"));
+}
+
 impl Point {
     pub fn new(id: &str, path: &str) -> Self {
         Self {
