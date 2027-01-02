@@ -72,9 +72,58 @@ fn midnight(day: NaiveDate) -> Option<Time> {
     })
 }
 
+// FileInfo.FullName expands DOS aliases (including short user names in TEMP).
+// Keep the original casing and logical path. Resolving junctions or lowercasing
+// here would give files a different checkpoint from the Windows app.
+#[cfg(windows)]
+fn expand_short_path(path: PathBuf) -> PathBuf {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    use windows_sys::Win32::Storage::FileSystem::GetLongPathNameW;
+
+    if !path.as_os_str().as_encoded_bytes().contains(&b'~') {
+        return path;
+    }
+    let input: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
+    let mut buffer = vec![0u16; input.len().max(260)];
+    loop {
+        // SAFETY: input is NUL terminated and the output capacity is in UTF-16 units.
+        let len =
+            unsafe { GetLongPathNameW(input.as_ptr(), buffer.as_mut_ptr(), buffer.len() as u32) }
+                as usize;
+        if len == 0 || len > 32768 {
+            return path;
+        }
+        if len < buffer.len() {
+            return std::ffi::OsString::from_wide(&buffer[..len]).into();
+        }
+        buffer.resize(len + 1, 0);
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn short_and_long_windows_names_share_a_checkpoint() {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    use windows_sys::Win32::Storage::FileSystem::GetShortPathNameW;
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("Sample session transcript.jsonl");
+    std::fs::write(&file, b"").unwrap();
+    let input: Vec<_> = file.as_os_str().encode_wide().chain([0]).collect();
+    let mut output = vec![0u16; 32768];
+    // SAFETY: input is NUL terminated and output has the specified length.
+    let n = unsafe { GetShortPathNameW(input.as_ptr(), output.as_mut_ptr(), output.len() as u32) }
+        as usize;
+    assert!((1..output.len()).contains(&n));
+    let alias = PathBuf::from(std::ffi::OsString::from_wide(&output[..n]));
+    assert_eq!(windows_id(&alias).unwrap(), windows_id(&file).unwrap());
+}
+
 fn windows_id(path: &Path) -> io::Result<String> {
     use sha2::{Digest, Sha256};
     let full = std::path::absolute(path)?;
+    #[cfg(windows)]
+    let full = expand_short_path(full);
     let text = full
         .to_str()
         .ok_or_else(|| io::Error::other("Invalid path"))?;
