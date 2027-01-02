@@ -1,0 +1,53 @@
+name: Rust prototypes
+
+on:
+  push:
+    branches: [main]
+    paths: [Cargo.toml, Cargo.lock, crates/**, benches/**, macos/Sources/**, windows/src/**, shared/**, windows/Resources/**, macos/Resources/**, .github/workflows/rust.yml]
+  pull_request:
+    paths: [Cargo.toml, Cargo.lock, crates/**, benches/**, macos/Sources/**, windows/src/**, shared/**, windows/Resources/**, macos/Resources/**, .github/workflows/rust.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - run: rustup default stable
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - name: Compare release scanners with the original implementations
+        run: python benches/run.py --smoke
+      - name: Check single and concurrent terminal sessions
+        run: python benches/terminal.py --smoke
+      - name: Exercise AppKit panels
+        if: runner.os == 'macOS'
+        run: python benches/panels.py --smoke
+      - name: Exercise Win32 panels
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          foreach ($options in @('--probe', '--probe --zh', '--probe --empty')) {
+            $process = Start-Process target/release/qk-windows.exe -ArgumentList $options -PassThru -Wait
+            if ($process.ExitCode -ne 0) { throw "Panel failed ($options)" }
+          }

@@ -1,0 +1,9 @@
+[
+  {"age":0,"reset":3600,"used":80,"display":80,"handoff":80},
+  {"age":900,"reset":1,"used":95,"display":95,"handoff":95},
+  {"age":901,"reset":1,"used":100,"display":100,"handoff":null},
+  {"age":-1,"reset":60,"used":35,"display":35,"handoff":null},
+  {"age":0,"reset":0,"used":100,"display":0,"handoff":null},
+  {"age":0,"reset":-1,"used":95,"display":0,"handoff":null},
+  {"age":0,"reset":3600,"used":null,"display":null,"handoff":null}
+]

@@ -1,0 +1,9 @@
+[package]
+name = "qk-terminal"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+notify = { version = "8", default-features = false, features = ["macos_kqueue"] }
