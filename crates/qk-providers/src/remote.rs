@@ -147,6 +147,55 @@ impl<B: Backend> Sources<B> {
         }
         Ok(key)
     }
+    fn github_token(&self, a: &Account) -> Result<String, Error> {
+        let cmd = Cli::new(
+            "gh",
+            &["auth", "token", "--hostname", "github.com", "--user", &a.id],
+            15,
+        );
+        let out = self.command(cmd).map_err(|e| {
+            if e.0 == QueryFailed {
+                failure(SignedOut)
+            } else {
+                e
+            }
+        })?;
+        let key = std::str::from_utf8(&out.bytes).unwrap_or_default().trim();
+        if !out.success || key.is_empty() {
+            return Err(failure(SignedOut));
+        }
+        Ok(key.to_owned())
+    }
+    /// Read the selected sign-in again before launch. A saved quota or a
+    /// desktop login cannot establish ownership of a terminal credential.
+    pub fn terminal_token(&self, a: &Account) -> Option<String> {
+        if !a.is_terminal() {
+            return None;
+        }
+        match a.provider {
+            Copilot => self.github_token(a).ok(),
+            Cursor => {
+                let key = if a.current {
+                    self.cursor_cli()?.token
+                } else {
+                    self.backend
+                        .credential(&self.paths, self.paths.store.credential(a))?
+                };
+                (local::claims(&key)["sub"].as_str() == Some(&a.id)).then_some(key)
+            }
+            p if p.uses_open_code() => {
+                let key = self
+                    .backend
+                    .credential(&self.paths, self.paths.store.credential(a))?;
+                let host = a.id.split_once('@').map(|(_, h)| h);
+                (qk_core::settings::SavedKey::id(key.as_bytes(), host) == a.id).then_some(key)
+            }
+            _ => None,
+        }
+    }
+    pub fn now(&self) -> Time {
+        self.backend.now()
+    }
     fn usage(&self, p: Provider, req: Request) -> Fetch {
         let data = self.request(req)?;
         self.parser
@@ -262,25 +311,10 @@ impl<B: Backend> Sources<B> {
                     .ok_or(failure(BadFormat))
             }
             Copilot => {
-                let cmd = Cli::new(
-                    "gh",
-                    &["auth", "token", "--hostname", "github.com", "--user", &a.id],
-                    15,
-                );
-                let out = self.command(cmd).map_err(|e| {
-                    if e.0 == QueryFailed {
-                        failure(SignedOut)
-                    } else {
-                        e
-                    }
-                })?;
-                let key = std::str::from_utf8(&out.bytes).unwrap_or_default().trim();
-                if !out.success || key.is_empty() {
-                    return Err(failure(SignedOut));
-                }
+                let key = self.github_token(a)?;
                 self.usage(
                     Copilot,
-                    Request::bearer("https://api.github.com/copilot_internal/user", key),
+                    Request::bearer("https://api.github.com/copilot_internal/user", &key),
                 )
                 .map_err(|e| {
                     if e.0 == Status(404) {

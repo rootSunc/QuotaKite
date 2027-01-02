@@ -6,6 +6,12 @@ python3 benches/run.py --mixed --large # 1 GB for each of the six formats
 python3 benches/run.py --smoke         # short CI run, same correctness checks
 cargo test -p qk-core --test native -- --ignored  # native / Rust / native rollback after build
 cargo test -p qk-providers --test native -- --ignored  # Swift and .NET quota parsers
+cargo test -p qk-terminal --test native -- --ignored  # terminal events and panel protocol
+cargo build --release -p qk-terminal --example loopback
+python3 benches/handoff.py             # macOS foreground client and fork tests
+swift build --package-path macos -c release
+python3 benches/handoff.py --swift     # same cases against the shipping macOS launcher
+python3 benches/handoff.py --compare   # idle counters and hook-to-panel file latency
 python3 benches/terminal.py            # one and five mock sessions
 python3 benches/panels.py --startups   # AppKit, 50 launches per implementation
 
@@ -39,6 +45,12 @@ qk-refresh --live uses native sign-ins, provider endpoints and official CLIs,
 which may update their own credentials and caches. Add --tokens for one token
 refresh or --watch for a quota stream. Send open, refresh, wake or quit on
 stdin. EOF stops the stream. Only --save writes QuotaKite settings and data.
+
+The Rust launcher accepts qk-terminal --terminal NAME [ARGS] on macOS and
+qk-terminal.exe NAME ABSOLUTE_EXE [ARGS] on Windows. The --quota-hook entry
+reads one native event on stdin. The original positional directory argument
+still runs the isolated timing probe. The handoff suite creates a temporary
+home and executable search path. It leaves shell profiles and sign-ins alone.
 """
 import argparse
 from collections import defaultdict

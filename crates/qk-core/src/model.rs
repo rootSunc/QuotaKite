@@ -227,26 +227,30 @@ impl Reading {
         }
     }
 
+    pub fn model_group(model: &str) -> Option<&'static str> {
+        if model.len() > 128
+            || !model
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+        {
+            return None;
+        }
+        let id = model.to_ascii_lowercase();
+        if id.starts_with("gemini-") {
+            Some("Gemini")
+        } else if id.starts_with("gpt-") || id.starts_with("claude-") {
+            Some("Claude/GPT")
+        } else {
+            None
+        }
+    }
+
     pub fn handoff_usage(&self, now: Time, provider: Provider, model: Option<&str>) -> Option<f64> {
         if !(TimeDelta::zero()..=TimeDelta::minutes(15)).contains(&(now - self.at)) {
             return None;
         }
         let group = if provider == Provider::Antigravity {
-            let id = model?.to_ascii_lowercase();
-            if id.len() > 128
-                || !id
-                    .bytes()
-                    .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
-            {
-                return None;
-            }
-            if id.starts_with("gemini-") {
-                Some("Gemini")
-            } else if id.starts_with("gpt-") || id.starts_with("claude-") {
-                Some("Claude/GPT")
-            } else {
-                return None;
-            }
+            Some(Self::model_group(model?)?)
         } else {
             None
         };

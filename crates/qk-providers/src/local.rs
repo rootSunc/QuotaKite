@@ -44,7 +44,7 @@ fn first(path: &Path, sql: &str, key: &str) -> Option<String> {
 fn item(path: &Path, key: &str) -> Option<String> {
     first(path, "SELECT value FROM ItemTable WHERE key=?1", key)
 }
-fn claims(token: &str) -> Value {
+pub(super) fn claims(token: &str) -> Value {
     let mut parts = token.split('.');
     if let (Some(_), Some(body), Some(_), None) =
         (parts.next(), parts.next(), parts.next(), parts.next())
@@ -246,7 +246,7 @@ impl<B: Backend> Sources<B> {
         }
     }
 
-    fn cursor_cli(&self) -> Option<Login> {
+    pub(super) fn cursor_cli(&self) -> Option<Login> {
         let token = match self.paths.platform() {
             Platform::Mac => self.backend.credential(
                 &self.paths,
@@ -472,7 +472,7 @@ impl<B: Backend> Sources<B> {
         })
     }
 
-    pub(super) fn discover(&self, p: Provider, s: &Settings) -> Vec<Account> {
+    pub fn discover(&self, p: Provider, s: &Settings) -> Vec<Account> {
         let zh = s.language == Language::Zh;
         let default = |id: &str| {
             account(
@@ -599,7 +599,7 @@ impl<B: Backend> Sources<B> {
         result
     }
 
-    pub(super) fn local(
+    pub fn local(
         &self,
         a: &Account,
         s: &Settings,

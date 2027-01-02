@@ -18,7 +18,9 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use parse::Parser;
-pub use transport::System;
+#[cfg(windows)]
+pub use transport::command_job;
+pub use transport::{System, find};
 pub type Fetch = Result<Reading, (Failure, Option<TimeDelta>)>;
 pub type Discovered = Vec<(Account, Option<Reading>)>;
 

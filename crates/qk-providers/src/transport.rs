@@ -138,8 +138,11 @@ impl Backend for System {
     }
 }
 
-fn find(paths: &Paths, name: &str) -> Option<PathBuf> {
-    if !matches!(name, "codex" | "claude" | "agy" | "gh" | "amp" | "grok") {
+pub fn find(paths: &Paths, name: &str) -> Option<PathBuf> {
+    if !matches!(
+        name,
+        "codex" | "claude" | "agy" | "gh" | "amp" | "grok" | "cursor-agent"
+    ) {
         return None;
     }
     let mut dirs = vec![
@@ -189,7 +192,7 @@ fn find(paths: &Paths, name: &str) -> Option<PathBuf> {
 // An npm launcher may start another executable and keep its pipes open.
 // Closing this private job on timeout also terminates its descendants.
 #[cfg(windows)]
-fn command_job(child: &std::process::Child) -> Option<std::os::windows::io::OwnedHandle> {
+pub fn command_job(child: &std::process::Child) -> Option<std::os::windows::io::OwnedHandle> {
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use windows_sys::Win32::System::JobObjects::*;
     let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();

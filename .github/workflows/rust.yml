@@ -44,6 +44,15 @@ jobs:
         run: cargo test --locked -p qk-core --test native -- --ignored
       - name: Compare quota responses with the original parsers
         run: cargo test --locked -p qk-providers --test native -- --ignored
+      - name: Compare native terminal events and exchange panel requests
+        run: cargo test --locked -p qk-terminal --test native -- --ignored
+      - name: Exercise foreground sessions and account handoffs
+        if: runner.os == 'macOS'
+        run: |
+          cargo build --locked --release -p qk-terminal --example loopback
+          python benches/handoff.py
+          swift build --package-path macos -c release
+          python benches/handoff.py --swift
       - name: Check single and concurrent terminal sessions
         run: python benches/terminal.py --smoke
       - name: Exercise AppKit panels
