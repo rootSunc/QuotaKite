@@ -2,6 +2,10 @@
 
 #[cfg(windows)]
 mod app;
+#[cfg(windows)]
+mod native;
+#[cfg(windows)]
+mod render;
 
 #[cfg(windows)]
 fn main() -> std::io::Result<()> {

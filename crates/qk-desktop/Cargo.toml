@@ -1,0 +1,24 @@
+[package]
+name = "qk-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+qk-core = { path = "../qk-core" }
+qk-providers = { path = "../qk-providers" }
+qk-terminal = { path = "../qk-terminal" }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+tempfile = "3"
+sha2 = "0.10"
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default", "gzip"] }
+notify = { version = "9", default-features = false, features = ["macos_fsevent"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Credentials", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

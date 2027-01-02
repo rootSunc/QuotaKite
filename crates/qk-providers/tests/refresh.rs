@@ -790,3 +790,46 @@ fn file_event_replaces_the_snapshot_without_an_extra_cli_call() {
     assert_eq!(values, [42., 77.]);
     assert_eq!(f.0.cli.calls.load(SeqCst), 0);
 }
+
+#[test]
+fn desktop_preferences_preserve_cutoffs_and_clear_disabled_history_under_one_lock() {
+    use qk_core::settings::{Language, Seen};
+    use qk_core::tokens::Tokens;
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = paths(&tmp, Platform::NATIVE);
+    let src = Sources::new(paths, Fixture::default());
+    let mut writer = src.paths.store.writer().unwrap();
+    let today = now().with_timezone(&Local).date_naive();
+    writer.history.days.entry(today).or_default().insert(
+        Claude,
+        Tokens {
+            new: 120,
+            cached: 5,
+        },
+    );
+    writer.save_history().unwrap();
+    let stale = writer.settings.clone();
+    let mut original = stale.clone();
+    original.seen.insert(
+        "managed-home".into(),
+        serde_json::from_value::<Seen>(json!({"id":"fixture","since":now()})).unwrap(),
+    );
+    let mut engine = Engine::new(original, Default::default());
+    let control = engine.control();
+    let mut updated = stale;
+    updated.language = Language::Zh;
+    updated.counts_tokens = false;
+    control.apply(updated);
+    control.send(Action::Quit);
+    let lock = Mutex::new(&mut writer);
+    engine.watch_desktop(&src, &lock, |_, _| {}).unwrap();
+    assert!(src.paths.store.writer().is_err());
+    let saved = src.paths.store.settings().unwrap();
+    assert_eq!(saved.language, Language::Zh);
+    assert!(!saved.counts_tokens);
+    assert_eq!(saved.seen["managed-home"].id, "fixture");
+    for name in ["tokens.json", "tokens.tsv"] {
+        assert!(!src.paths.store.support.join(name).exists());
+    }
+    assert!(writer.write_history(&Stats::default()).is_err());
+}

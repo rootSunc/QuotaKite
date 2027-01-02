@@ -7,10 +7,16 @@ license.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 qk-core = { path = "../qk-core" }
+qk-desktop = { path = "../qk-desktop" }
+qk-terminal = { path = "../qk-terminal" }
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData", "NSObject", "NSString", "NSGeometry"] }
+block2 = "0.6"
+dispatch2 = "0.3"
+objc2-core-graphics = {version="0.3",default-features=false, features=["CGContext"]}
+objc2-quartz-core = {version="0.3",default-features=false, features=["CALayer","objc2-core-foundation"]}
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData", "NSObject", "NSString", "NSGeometry","NSNotification","NSTimer","NSDate","NSAttributedString","NSDictionary","NSArray","NSBundle","NSRunLoop","NSObjCRuntime"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = [
-    "std", "objc2-core-foundation", "NSApplication", "NSBezierPath", "NSBitmapImageRep", "NSImageRep", "NSGraphicsContext", "NSBox", "NSButton", "NSCell", "NSColor", "NSControl",
+    "std", "objc2-core-foundation", "NSApplication", "NSBezierPath", "NSBitmapImageRep", "NSImageRep", "NSGraphicsContext", "NSBox", "NSAlert", "NSAppearance", "NSAttributedString", "NSStringDrawing", "NSParagraphStyle", "NSFontDescriptor", "NSGradient", "NSColorSpace", "NSMenu", "NSMenuItem", "NSEvent","NSWorkspace","NSVisualEffectView","NSAccessibility","NSAccessibilityProtocols","NSAccessibilityConstants","NSAccessibilityElement","NSSecureTextField","NSTrackingArea","objc2-core-graphics","objc2-quartz-core","block2", "NSButton", "NSCell", "NSColor", "NSControl",
     "NSFont", "NSGraphics", "NSImage", "NSImageView", "NSPanel", "NSResponder",
     "NSScreen", "NSRunningApplication", "NSStatusBar", "NSStatusBarButton", "NSStatusItem",
     "NSTextField", "NSView", "NSWindow"

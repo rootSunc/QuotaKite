@@ -22,6 +22,7 @@ pub enum Action {
 
 enum Message {
     Action(Action),
+    Preferences(Box<Settings>),
     Paths,
     Local(Scan, Option<Discovered>),
     Remote(Query, Fetch),
@@ -33,6 +34,10 @@ pub struct Control {
     paths: Arc<Mutex<Option<BTreeSet<PathBuf>>>>,
 }
 impl Control {
+    /// Only the engine owns discovery cutoffs. UI snapshots can be older.
+    pub fn apply(&self, settings: Settings) {
+        let _ = self.tx.send(Message::Preferences(Box::new(settings)));
+    }
     pub fn send(&self, action: Action) {
         let _ = self.tx.send(Message::Action(action));
     }
@@ -117,7 +122,7 @@ impl Engine {
         writer: Option<&mut Writer<'_>>,
     ) -> io::Result<()> {
         self.scheduler.refresh(trigger, sources.backend.now());
-        self.drive(sources, writer, false, |_, _| {})
+        self.drive(sources, writer.map(Mutex::new).as_ref(), false, |_, _| {})
     }
 
     pub fn watch<B: Backend>(
@@ -127,13 +132,25 @@ impl Engine {
         publish: impl FnMut(&Scheduler, Time),
     ) -> io::Result<()> {
         self.scheduler.start(sources.backend.now());
-        self.drive(sources, writer, true, publish)
+        self.drive(sources, writer.map(Mutex::new).as_ref(), true, publish)
+    }
+
+    /// One profile lock shared with the independent token scanner. No I/O
+    /// against a service or log file occurs under the checkpoint mutex.
+    pub fn watch_desktop<B: Backend>(
+        &mut self,
+        sources: &Sources<B>,
+        writer: &Mutex<&mut Writer<'_>>,
+        publish: impl FnMut(&Scheduler, Time),
+    ) -> io::Result<()> {
+        self.scheduler.start(sources.backend.now());
+        self.drive(sources, Some(writer), true, publish)
     }
 
     fn drive<B: Backend>(
         &mut self,
         sources: &Sources<B>,
-        mut writer: Option<&mut Writer<'_>>,
+        writer: Option<&Mutex<&mut Writer<'_>>>,
         watch: bool,
         mut publish: impl FnMut(&Scheduler, Time),
     ) -> io::Result<()> {
@@ -203,7 +220,8 @@ impl Engine {
                 }
                 let done = (!watch || stopping) && !local && commands + http == 0;
                 if dirty {
-                    if let Some(w) = writer.as_deref_mut() {
+                    if let Some(writer) = writer {
+                        let mut w = writer.lock().unwrap();
                         w.settings.seen.clone_from(&self.scheduler.settings.seen);
                         w.save_settings()?;
                     }
@@ -211,7 +229,8 @@ impl Engine {
                 }
                 if done || self.scheduler.save_due().is_some_and(|at| at <= now) {
                     self.scheduler.flush(|cache| -> io::Result<()> {
-                        if let Some(w) = writer.as_deref_mut() {
+                        if let Some(writer) = writer {
+                            let mut w = writer.lock().unwrap();
                             w.cache.clone_from(cache);
                             w.save_cache()?;
                         }
@@ -239,9 +258,63 @@ impl Engine {
                 };
                 let now = sources.backend.now();
                 match message {
+                    Message::Preferences(mut settings) => {
+                        if settings.platform() != sources.paths.platform() {
+                            continue;
+                        }
+                        settings.seen.clone_from(&self.scheduler.settings.seen);
+                        if let Some(writer) = writer {
+                            let mut w = writer.lock().unwrap();
+                            let disable = w.settings.counts_tokens && !settings.counts_tokens;
+                            w.settings = (*settings).clone();
+                            if disable {
+                                w.disable_and_clear()?
+                            } else {
+                                w.save_settings()?
+                            }
+                        }
+                        // Display-only changes must not cancel an in-flight quota query.
+                        let old = &self.scheduler.settings;
+                        let accounts_changed = !old
+                            .cursor
+                            .iter()
+                            .map(|s| (&s.id, &s.label))
+                            .eq(settings.cursor.iter().map(|s| (&s.id, &s.label)))
+                            || !old
+                                .keys
+                                .iter()
+                                .map(|s| (s.provider, &s.login.id, &s.login.label))
+                                .eq(settings
+                                    .keys
+                                    .iter()
+                                    .map(|s| (s.provider, &s.login.id, &s.login.label)));
+                        let refresh = accounts_changed
+                            || old.language != settings.language
+                            || old.terminal_defaults != settings.terminal_defaults
+                            || old.hidden != settings.hidden
+                            || old.menu_bar != settings.menu_bar;
+                        self.scheduler.settings = *settings;
+                        if accounts_changed {
+                            for p in [
+                                Provider::Cursor,
+                                Provider::Kimi,
+                                Provider::GLM,
+                                Provider::OpenCodeGo,
+                            ] {
+                                self.scheduler.cancel(p);
+                            }
+                        }
+                        if refresh {
+                            self.scheduler.refresh(Trigger::Timer, now);
+                        }
+                        emit = true;
+                    }
                     Message::Action(action) => match action {
                         Action::Open => self.scheduler.refresh(Trigger::Open, now),
-                        Action::Manual => self.scheduler.refresh(Trigger::Manual, now),
+                        Action::Manual => {
+                            self.scheduler.refresh(Trigger::Manual, now);
+                            emit = true;
+                        }
                         Action::Wake => self.scheduler.wake(now),
                         Action::Overflow => self.scheduler.refresh(Trigger::Timer, now),
                         Action::Cancel(p) => self.scheduler.cancel(p),

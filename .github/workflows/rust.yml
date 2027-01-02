@@ -55,6 +55,13 @@ jobs:
           python benches/handoff.py --swift
       - name: Check single and concurrent terminal sessions
         run: python benches/terminal.py --smoke
+      - name: Build Windows reference UI
+        if: runner.os == 'Windows'
+        run: dotnet build windows/src/QuotaKite -c Release
+      - name: Compare native desktop exports and exercise interactions
+        run: |
+          python -m pip install --only-binary=:all: "Pillow>=11,<14"
+          python benches/desktop.py
       - name: Exercise AppKit panels
         if: runner.os == 'macOS'
         run: python benches/panels.py --smoke

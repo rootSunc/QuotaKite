@@ -123,6 +123,12 @@ impl Store {
     /// Keep ownership across the read/modify/write cycle. Only one version
     /// should run against a profile. Older apps do not understand this lock.
     pub fn writer(&self) -> io::Result<Writer<'_>> {
+        self.writer_with_lock(|| {})
+    }
+
+    /// Notify the desktop as soon as the profile is exclusively owned.
+    /// Decoding history can then continue off the event loop.
+    pub fn writer_with_lock(&self, ready: impl FnOnce()) -> io::Result<Writer<'_>> {
         let mut builder = fs::DirBuilder::new();
         #[cfg(unix)]
         {
@@ -142,6 +148,7 @@ impl Store {
             .truncate(false)
             .open(self.support.join(".writer.lock"))?;
         lock.try_lock()?;
+        ready();
         let settings = self.settings()?;
         let history = self.read_history(settings.counts_tokens)?;
         Ok(Writer {
@@ -196,7 +203,7 @@ impl Writer<'_> {
         self.write_history(&self.history)
     }
 
-    pub(crate) fn write_history(&self, history: &Stats) -> io::Result<()> {
+    pub fn write_history(&self, history: &Stats) -> io::Result<()> {
         if !self.settings.counts_tokens || !self.store.settings()?.counts_tokens {
             return Err(io::Error::other("Token counting disabled"));
         }

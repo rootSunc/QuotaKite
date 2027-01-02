@@ -1,5 +1,9 @@
 #[cfg(target_os = "macos")]
 mod app;
+#[cfg(target_os = "macos")]
+mod probe;
+#[cfg(target_os = "macos")]
+mod render;
 
 #[cfg(target_os = "macos")]
 fn main() -> std::io::Result<()> {

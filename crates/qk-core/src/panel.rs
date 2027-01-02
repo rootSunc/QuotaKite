@@ -25,12 +25,18 @@ impl Entry {
     }
 
     pub fn icon(&self) -> &'static [u8] {
+        self.provider.icon()
+    }
+}
+
+impl Provider {
+    pub fn icon(self) -> &'static [u8] {
         macro_rules! icon {
             ($id:literal) => {
                 include_bytes!(concat!("../../../shared/ProviderIcons/", $id, ".png"))
             };
         }
-        match self.provider {
+        match self {
             Provider::Claude => icon!("claude"),
             Provider::Codex => icon!("openai"),
             Provider::Cursor => icon!("cursor"),

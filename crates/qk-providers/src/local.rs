@@ -246,6 +246,25 @@ impl<B: Backend> Sources<B> {
         }
     }
 
+    /// Refuse to replace an unrecognized CLI sign-in during account setup.
+    pub fn has_cursor_sign_in(&self) -> bool {
+        match self.paths.platform() {
+            Platform::Mac => self
+                .backend
+                .credential(
+                    &self.paths,
+                    CredentialId::Keychain {
+                        service: "cursor-access-token".into(),
+                        account: String::new(),
+                    },
+                )
+                .is_some_and(|s| !s.is_empty()),
+            Platform::Windows => read(self.paths.roaming.join("Cursor/auth.json"))["accessToken"]
+                .as_str()
+                .is_some_and(|s| !s.is_empty()),
+        }
+    }
+
     pub(super) fn cursor_cli(&self) -> Option<Login> {
         let token = match self.paths.platform() {
             Platform::Mac => self.backend.credential(

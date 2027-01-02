@@ -57,6 +57,16 @@ pub struct Release {
     pub(crate) extra: Extra,
 }
 
+impl Release {
+    pub fn new(tag: String, digest: Option<String>) -> Self {
+        Self {
+            tag,
+            digest,
+            extra: Extra::new(),
+        }
+    }
+}
+
 #[derive(Default, Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Rule {

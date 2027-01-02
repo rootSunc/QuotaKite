@@ -134,6 +134,21 @@ impl Scheduler {
         self
     }
 
+    pub fn accounts(&self) -> impl Iterator<Item = &Account> {
+        self.accounts.values().flatten()
+    }
+
+    pub fn refreshing(&self) -> bool {
+        self.local.is_some()
+            || !self.queue.is_empty()
+            || !self.remote.is_empty()
+            || !self.pending.is_empty()
+    }
+
+    pub fn loaded(&self) -> bool {
+        self.last_scan.len() == Provider::ALL.len() && self.local.is_none()
+    }
+
     pub fn rows(&self, now: Time) -> Vec<Row<'_>> {
         self.accounts
             .values()
@@ -144,11 +159,6 @@ impl Scheduler {
                     return None;
                 }
                 let active = self.settings.active(account);
-                let limit = if active {
-                    (account.provider.max_age() + Span::minutes(10)).max(Span::minutes(20))
-                } else {
-                    Span::hours(12)
-                };
                 let reading = self.cache.get(&key);
                 Some(Row {
                     account,
@@ -161,7 +171,7 @@ impl Scheduler {
                         .get(&key)
                         .copied()
                         .unwrap_or_else(|| self.settings.monitors(account)),
-                    stale: reading.is_some_and(|r| now - r.at > limit),
+                    stale: reading.is_some_and(|r| self.settings.stale(account, r, now)),
                     error: self.errors.get(&key).copied(),
                 })
             })
@@ -456,5 +466,16 @@ impl Scheduler {
             self.local = None;
         }
         self.remote.retain(|_, a| a.provider != provider);
+    }
+}
+
+impl Settings {
+    pub fn stale(&self, account: &Account, reading: &Reading, now: Time) -> bool {
+        let limit = if self.active(account) {
+            (account.provider.max_age() + Span::minutes(10)).max(Span::minutes(20))
+        } else {
+            Span::hours(12)
+        };
+        now - reading.at > limit
     }
 }
